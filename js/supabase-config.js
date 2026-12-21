@@ -13,7 +13,7 @@ window.SUPABASE_CONFIG = {
   publishableKey: "sb_publishable_yPxZFfHkGBvpMHtDDisFtw_nJMaCD9G",
   timeoutMs: 8000, // abort a request after 8s
   cacheMinutes: 5, // reuse the last good response for this long
-  staleMinutes: 30, // if Supabase fails, allow a cache up to this old
+  staleMinutes: 0, // if Supabase fails, allow a cache up to this old
 };
 
 const CATALOG_CACHE_KEY = "catalog_cache_v2";

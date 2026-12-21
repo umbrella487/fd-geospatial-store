@@ -42,6 +42,12 @@
       .replace(/"/g, "&quot;");
   }
 
+  function safeUrl(value) {
+    var s = String(value == null ? "" : value).trim();
+    if (/^[a-z][a-z0-9+.\-]*:/i.test(s) && !/^https?:/i.test(s)) return "#";
+    return s || "#";
+  }
+
   function cardHtml(item, hrefPrefix, pills) {
     var isFree = item.price === 0;
     var badge = isFree
@@ -235,7 +241,9 @@
     html +=
       '<tr><td style="padding:10px 14px;font-weight:600;">Action</td>' +
       list.map(function (i) {
-        var url = (i.action && i.action.url) || "contact.html?item=" + encodeURIComponent(i.name);
+        // var url = (i.action && i.action.url) || "contact.html?item=" + encodeURIComponent(i.name);
+        var rawUrl = (i.action && i.action.url) || "contact.html?item=" + encodeURIComponent(i.name);
+        var url = safeUrl(rawUrl);
         return '<td style="padding:10px 14px;"><a href="' + escapeHtml(url) +
           '" class="btn btn-primary" style="padding:5px 10px;font-size:12px;">' +
           escapeHtml((i.action && i.action.label) || "Request Quote") + "</a></td>";
