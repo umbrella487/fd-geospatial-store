@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FD Geospatial Store — Survey Instruments &amp; Software</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <button class="menu-toggle" id="menuToggle" aria-label="Toggle Menu">&#9776;</button>
+      <a href="index.html" class="brand">
+        <div class="brand-icon">FD</div>
+        <span>FD Geospatial Store</span>
+      </a>
+    </div>
+
+    <div class="search-wrap">
+      <span class="search-icon">&#128269;</span>
+      <input type="text" id="searchInput" class="search-input" placeholder="Search instruments, toolboxes, converters..." />
+    </div>
+
+    <nav class="nav-links">
+      <a href="index.html" class="nav-link active">Home</a>
+      <a href="pages/geospatial-solutions.html" class="nav-link">Solutions</a>
+      <a href="pages/instruments.html" class="nav-link">Instruments</a>
+      <a href="pages/about.html" class="nav-link">About</a>
+      <a href="pages/contact.html" class="nav-link">Contact</a>
+    </nav>
+  </header>
+
+  <div class="app-container">
+    <aside class="sidebar" id="sidebar">
+      <a href="index.html" class="sidebar-item active">Home</a>
+      <a href="pages/geospatial-solutions.html" class="sidebar-item">Solutions</a>
+      <a href="pages/instruments.html" class="sidebar-item">Instruments</a>
+      <div class="sidebar-divider"></div>
+      <a href="pages/about.html" class="sidebar-item">About</a>
+      <a href="pages/contact.html" class="sidebar-item">Contact</a>
+    </aside>
+
+    <main class="main-content">
+      <section class="hero">
+        <div>
+          <span class="hero-badge">Hardware &amp; Software Catalog</span>
+          <h1>Survey Instruments &amp; Geospatial Tools</h1>
+          <p>
+            Shop reliable field surveying instruments alongside free, open-source Python GIS toolboxes,
+            coordinate converters, and vector algorithms.
+          </p>
+          <div class="hero-actions">
+            <a href="pages/geospatial-solutions.html" class="btn btn-white">Solutions</a>
+            <a href="pages/contact.html" class="btn btn-outline-white">Request a Quote</a>
+          </div>
+        </div>
+        <div class="hero-card">
+          <h3>Store Catalog</h3>
+          <p style="margin-bottom:8px;font-size:13px;">
+            Precision total stations, GNSS receivers, field accessories, and free geospatial software utilities.
+          </p>
+          <div class="hero-stats">
+            <div class="stat-box">
+              <div class="num" data-stat="hardware">&ndash;</div>
+              <div class="lbl">Hardware Items</div>
+            </div>
+            <div class="stat-box">
+              <div class="num" data-stat="free">&ndash;</div>
+              <div class="lbl">Free Tools</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="section-header">
+        <h2>Featured Catalog</h2>
+        <div class="filter-pills">
+          <button class="pill active" data-filter="all">All</button>
+          <button class="pill" data-filter="instruments">Survey Instruments</button>
+          <button class="pill" data-filter="handheld-gps">Handheld GPS</button>
+          <button class="pill" data-filter="gis-tools">GIS Tools</button>
+          <button class="pill" data-filter="coordinates">Coordinates</button>
+          <button class="pill" data-filter="algorithms">Algorithms</button>
+        </div>
+      </div>
+
+      <section class="store-grid" data-href-prefix="pages/">
+        <!-- Products are loaded from Supabase by js/app.js -->
+        <noscript><p style="padding:24px;">Please enable JavaScript to view the product catalog.</p></noscript>
+      </section>
+
+      <footer class="footer">
+        <p>&copy; 2026 FD Geospatial Store. All rights reserved.</p>
+      </footer>
+    </main>
+  </div>
+
+  <script src="js/supabase-config.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

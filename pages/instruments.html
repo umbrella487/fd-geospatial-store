@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Instruments — FD Geospatial Store</title>
+  <link rel="stylesheet" href="../css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <button class="menu-toggle" id="menuToggle" aria-label="Toggle Menu">&#9776;</button>
+      <a href="../index.html" class="brand">
+        <div class="brand-icon">FD</div>
+        <span>FD Geospatial Store</span>
+      </a>
+    </div>
+    <div class="search-wrap">
+      <span class="search-icon">&#128269;</span>
+      <input type="text" id="searchInput" class="search-input" placeholder="Search survey instruments..." />
+    </div>
+    <nav class="nav-links">
+      <a href="../index.html" class="nav-link">Home</a>
+      <a href="geospatial-solutions.html" class="nav-link">Solutions</a>
+      <a href="instruments.html" class="nav-link active">Instruments</a>
+      <a href="about.html" class="nav-link">About</a>
+      <a href="contact.html" class="nav-link">Contact</a>
+    </nav>
+  </header>
+
+  <div class="app-container">
+    <aside class="sidebar" id="sidebar">
+      <a href="../index.html" class="sidebar-item">Home</a>
+      <a href="geospatial-solutions.html" class="sidebar-item">Solutions</a>
+      <a href="instruments.html" class="sidebar-item active">Instruments</a>
+      <div class="sidebar-divider"></div>
+      <a href="about.html" class="sidebar-item">About</a>
+      <a href="contact.html" class="sidebar-item">Contact</a>
+    </aside>
+
+    <main class="main-content">
+      <div class="breadcrumb">
+        <a href="../index.html">Home</a> <span>/</span> <span>Instruments</span>
+      </div>
+
+      <div class="section-header">
+        <h2>Survey Instruments &amp; Hardware</h2>
+        <div class="filter-pills">
+          <button class="pill active" data-filter="all">All</button>
+          <button class="pill" data-filter="total-station">Total Stations</button>
+          <button class="pill" data-filter="gnss">GNSS Receivers</button>
+          <button class="pill" data-filter="accessories">Accessories</button>
+          <button class="pill" data-filter="handheld-gps">Handheld GPS</button>
+          <button class="pill" data-filter="drones">Drones</button>
+        </div>
+      </div>
+
+      <section class="store-grid" data-scope="hardware">
+        <!-- Products are loaded from Supabase by ../js/app.js -->
+        <noscript><p style="padding:24px;">Please enable JavaScript to view the product catalog.</p></noscript>
+      </section>
+
+
+      <section class="store-section" id="comparisonSection" data-category="handheld-gps" style="margin-top:32px;display:none;">
+        <div class="store-section-header">
+          <h2>Handheld GPS Comparison</h2>
+        </div>
+        <!-- Table is built from the database by ../js/app.js -->
+        <div id="comparisonTable" style="overflow-x:auto;"></div>
+      </section>
+
+      <footer class="footer">
+        <p>&copy; 2026 FD Geospatial Store. All rights reserved.</p>
+      </footer>
+    </main>
+  </div>
+  <script src="../js/supabase-config.js"></script>
+  <script src="../js/app.js"></script>
+</body>
+</html>

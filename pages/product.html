@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Product Details — FD Geospatial Store</title>
+  <link rel="stylesheet" href="../css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <button class="menu-toggle" id="menuToggle" aria-label="Toggle Menu">&#9776;</button>
+      <a href="../index.html" class="brand">
+        <div class="brand-icon">FD</div>
+        <span>FD Geospatial Store</span>
+      </a>
+    </div>
+    <nav class="nav-links">
+      <a href="../index.html" class="nav-link">Home</a>
+      <a href="geospatial-solutions.html" class="nav-link">Solutions</a>
+      <a href="instruments.html" class="nav-link">Instruments</a>
+      <a href="about.html" class="nav-link">About</a>
+      <a href="contact.html" class="nav-link">Contact</a>
+    </nav>
+  </header>
+
+  <div class="app-container">
+    <aside class="sidebar" id="sidebar">
+      <a href="../index.html" class="sidebar-item">Home</a>
+      <a href="geospatial-solutions.html" class="sidebar-item">Solutions</a>
+      <a href="instruments.html" class="sidebar-item">Instruments</a>
+      <div class="sidebar-divider"></div>
+      <a href="about.html" class="sidebar-item">About</a>
+      <a href="contact.html" class="sidebar-item">Contact</a>
+    </aside>
+
+    <main class="main-content" id="productRoot">
+      <div class="page-card">
+        <p style="color:var(--text-secondary);">Loading product details...</p>
+      </div>
+    </main>
+  </div>
+
+  <!-- Screenshot Lightbox Modal -->
+  <div id="screenshotLightbox" class="lightbox-modal" role="dialog" aria-modal="true" aria-label="Screenshot Preview">
+    <div class="lightbox-content">
+      <div id="lightboxStage" class="lightbox-stage banner-blue">
+        <h2 id="lightboxTitle" style="margin-bottom:6px;"></h2>
+        <p id="lightboxCaption" style="opacity:0.92;margin:0;"></p>
+      </div>
+      <div class="lightbox-bar">
+        <span style="font-size:13px;color:#6b7280;">Click outside or press Esc to close</span>
+        <button id="lightboxClose" class="btn btn-secondary" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../js/supabase-config.js"></script>
+  <script src="../js/app.js"></script>
+  <script>
+    (async function () {
+      const root = document.getElementById("productRoot");
+      const params = new URLSearchParams(window.location.search);
+      const id = params.get("id");
+      let item = null;
+
+      // Everything that comes from the database is escaped before it is
+      // written into the page, and links may only be http(s) or relative.
+      const esc = (v) => String(v == null ? "" : v)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      const safeUrl = (u) => {
+        const s = String(u == null ? "" : u).trim();
+        if (/^[a-z][a-z0-9+.\-]*:/i.test(s) && !/^https?:/i.test(s)) return "#";
+        return s || "#";
+      };
+      const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+
+      function showMessage(title, text, withRetry) {
+        root.innerHTML = `
+          <div class="page-card">
+            <h1 style="margin-bottom:8px;">${esc(title)}</h1>
+            <p style="color:var(--text-secondary);margin-bottom:18px;">${esc(text)}</p>
+            ${withRetry ? '<button type="button" id="retryBtn" class="btn btn-primary" style="margin-right:12px;">Retry</button>' : ""}
+            <a href="../index.html" class="btn btn-secondary">Back to Home</a>
+          </div>`;
+        const retry = document.getElementById("retryBtn");
+        if (retry) retry.addEventListener("click", load);
+      }
+
+      // ---- Screenshot lightbox (wired once) ------------------------------
+      const lightbox = document.getElementById("screenshotLightbox");
+      const stage = document.getElementById("lightboxStage");
+      const lbTitle = document.getElementById("lightboxTitle");
+      const lbCaption = document.getElementById("lightboxCaption");
+      const lbClose = document.getElementById("lightboxClose");
+
+      function openLightbox(idx) {
+        const s = ((item && item.screenshots) || [])[idx];
+        if (!s) return;
+        stage.className = "lightbox-stage " + (s.style || item.banner || "banner-blue");
+        lbTitle.textContent = s.title || "";
+        lbCaption.textContent = s.caption || "";
+        lightbox.classList.add("open");
+      }
+      function closeLightbox() { lightbox.classList.remove("open"); }
+      lbClose.addEventListener("click", closeLightbox);
+      lightbox.addEventListener("click", (e) => { if (e.target === lightbox) closeLightbox(); });
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeLightbox(); });
+
+      // ---- Load + render -------------------------------------------------
+      async function load() {
+        root.innerHTML = '<div class="page-card"><p style="color:var(--text-secondary);">Loading product details...</p></div>';
+
+        if (typeof window.loadCatalog !== "function") {
+          showMessage("We couldn't load this product", "The store is not configured correctly. Please try again later.", true);
+          return;
+        }
+
+        let catalog;
+        try {
+          // force: always ask the database so price and stock are current
+          catalog = await window.loadCatalog({ force: true });
+        } catch (err) {
+          console.error("Failed to load product:", err);
+          showMessage("We couldn't load this product", "Please check your connection and try again.", true);
+          return;
+        }
+
+        item = catalog.find((p) => p.id === id);
+        if (!item) {
+          showMessage("Product not found", "The requested item could not be found in the catalog.", false);
+          return;
+        }
+        render(item);
+      }
+
+      function render(item) {
+        document.title = item.name + " — FD Geospatial Store";
+
+        const isFree = item.price === 0;
+        const isDownload = item.action && item.action.type === "download";
+        const label = item.Label || (isFree ? "Free" : "Request Quote");
+        const badgeClass = isFree ? "badge-price badge-free" : "badge-price";
+        const badgeStyle = isFree ? "" : ' style="background:#eef4fb;color:#0067c0;"';
+        const isOutOfStock = item.status === "out_of_stock" || item.stock_qty === 0;
+        const isLowStock = !isOutOfStock && item.status === "low_stock";
+        const statusBadge = isOutOfStock
+          ? '<span class="badge-price" style="background:#fee2e2;color:#b91c1c;margin-left:6px;">Out of Stock</span>'
+          : isLowStock
+            ? '<span class="badge-price" style="background:#fef3c7;color:#b45309;margin-left:6px;">Low Stock</span>'
+            : '<span class="badge-price" style="background:#dcfce7;color:#15803d;margin-left:6px;">In Stock</span>';
+        const actionUrl = isOutOfStock
+          ? "#"
+          : (isDownload ? safeUrl(item.action.url) : `contact.html?item=${encodeURIComponent(item.name)}`);
+        const actionLabel = isOutOfStock
+          ? "Out of Stock"
+          : ((item.action && item.action.label) || (isDownload ? "Download" : "Request Quote"));
+        const actionAttrs = isOutOfStock
+          ? ' style="background:#9ca3af;pointer-events:none;cursor:not-allowed;" aria-disabled="true"'
+          : "";
+
+        // Where "Back" goes if the row has no backPage / backLabel
+        const backPage = safeUrl(item.backPage || (isFree ? "geospatial-solutions.html" : "instruments.html"));
+        const backLabel = item.backLabel || (isFree ? "Solutions" : "Instruments");
+
+        const specEntries = Object.entries(item.specs || {})
+          .map(([k, v]) => `<div class="info-box"><h4>${esc(k)}</h4><p>${esc(v)}</p></div>`)
+          .join("");
+
+        const highlights = (item.highlights || [])
+          .map((h) => `<li>${esc(h)}</li>`)
+          .join("");
+
+        const screenshotsHtml = (item.screenshots || [])
+          .map((s, idx) => `
+            <div class="screenshot-thumb ${esc(s.style || item.banner)}" data-ss-idx="${idx}" tabindex="0" role="button" aria-label="Enlarge ${esc(s.title)}">
+              <span style="font-size:11px;text-transform:uppercase;letter-spacing:0.06em;opacity:0.85;">Preview ${idx + 1}</span>
+              <div>
+                <strong style="display:block;font-size:15px;">${esc(s.title)}</strong>
+                <small>${esc(s.caption)}</small>
+              </div>
+            </div>`).join("");
+
+        // Ratings: shown only when the database actually has a score.
+        const rating = item.rating || {};
+        const hasRating = rating.score != null && rating.score !== "" && !isNaN(Number(rating.score));
+        let ratingSection = "";
+        if (hasRating) {
+          const filled = clamp(Math.round(Number(rating.score)), 0, 5);
+          const distRows = [5, 4, 3, 2, 1].map((star, i) => {
+            const pct = clamp(Number(rating.distribution && rating.distribution[i]) || 0, 0, 100);
+            return `
+              <div class="rating-bar-row">
+                <span>${star} &#9733;</span>
+                <div class="rating-track"><div class="rating-fill" style="width:${pct}%;"></div></div>
+                <span style="text-align:right;color:#6b7280;">${pct}%</span>
+              </div>`;
+          }).join("");
+
+          const review = rating.featuredReview;
+          const reviewHtml = review ? `
+            <div class="review-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:8px;">
+                <strong style="font-size:15px;">${esc(review.title)}</strong>
+                <span style="color:#f59e0b;font-size:14px;">${"&#9733;".repeat(clamp(Number(review.stars) || 5, 0, 5))}</span>
+              </div>
+              <p style="color:var(--text-secondary);margin:0 0 8px;">${esc(review.body)}</p>
+              <small style="color:#6b7280;">${esc(review.author)} &bull; ${esc(review.date)}</small>
+            </div>` : "";
+
+          ratingSection = `
+            <section class="store-section">
+              <div class="store-section-header"><h2>Ratings and reviews</h2></div>
+              <div class="rating-summary">
+                <div class="rating-big">
+                  <div class="score">${Number(rating.score).toFixed(1)}</div>
+                  <div class="stars">${"&#9733;".repeat(filled)}${"&#9734;".repeat(5 - filled)}</div>
+                  <small style="color:#6b7280;">${esc(rating.count == null ? 0 : rating.count)} ratings</small>
+                </div>
+                <div>${distRows}</div>
+              </div>
+              ${reviewHtml}
+            </section>`;
+        }
+
+        const addInfoEntries = Object.entries(item.additionalInfo || {})
+          .map(([k, v]) => {
+            const valHtml = k === "Support"
+              ? `<a href="${esc(safeUrl(v))}" style="color:#0067c0;font-weight:600;">Contact Support &amp; Inquiries</a>`
+              : esc(v);
+            return `<div class="info-box"><h4>${esc(k)}</h4><p>${valHtml}</p></div>`;
+          }).join("");
+
+        // Sections with no data are left out instead of showing empty headings.
+        const section = (title, body) => body
+          ? `<section class="store-section"><div class="store-section-header"><h2>${title}</h2></div>${body}</section>`
+          : "";
+
+        root.innerHTML = `
+          <div class="breadcrumb">
+            <a href="../index.html">Home</a> <span>/</span>
+            <a href="${esc(backPage)}">${esc(backLabel)}</a> <span>/</span>
+            <span>${esc(item.name)}</span>
+          </div>
+
+          <section class="page-card">
+            <div class="detail-header">
+              <div class="detail-app-icon ${esc(item.banner)}">${esc(item.icon)}</div>
+              <div class="detail-meta">
+                <h1>${esc(item.name)}</h1>
+                <p>${esc(item.tag)} &bull; <span class="${badgeClass}"${badgeStyle}>${esc(label)}</span>${statusBadge}</p>
+                <div style="display:flex;gap:12px;flex-wrap:wrap;">
+                  <a href="${esc(actionUrl)}" class="btn btn-primary"${actionAttrs}>${esc(actionLabel)}</a>
+                  <a href="${esc(backPage)}" class="btn btn-secondary">Back to ${esc(backLabel)}</a>
+                </div>
+              </div>
+            </div>
+
+            <h3 style="margin-bottom:8px;">Summary</h3>
+            <p style="color:var(--text-secondary);max-width:760px;">${esc(item.summary)}</p>
+          </section>
+
+          ${section("Screenshots", screenshotsHtml && `<div class="screenshot-strip">${screenshotsHtml}</div>`)}
+          ${section("Highlights", highlights && `<div class="desc-body"><ul class="desc-highlights">${highlights}</ul></div>`)}
+          ${section(isDownload ? "System Requirements &amp; Details" : "Hardware Specifications", specEntries && `<div class="info-grid">${specEntries}</div>`)}
+          ${ratingSection}
+          ${section("Additional information", addInfoEntries && `<div class="add-info-grid">${addInfoEntries}</div>`)}
+
+          <footer class="footer">
+            <p>&copy; 2026 FD Geospatial Store. All rights reserved.</p>
+          </footer>
+        `;
+
+        document.querySelectorAll(".screenshot-thumb").forEach((el) => {
+          el.addEventListener("click", () => openLightbox(Number(el.dataset.ssIdx)));
+          el.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              openLightbox(Number(el.dataset.ssIdx));
+            }
+          });
+        });
+      }
+
+      load();
+    })();
+  </script>
+</body>
+</html>
