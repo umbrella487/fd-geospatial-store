@@ -11,22 +11,22 @@
 window.SUPABASE_CONFIG = {
   url: "https://wczurthctfzgrpxxqwqm.supabase.co",
   publishableKey: "sb_publishable_yPxZFfHkGBvpMHtDDisFtw_nJMaCD9G",
-  maintenance: true,
-  maintenancePage: "/maintenance.html",
+  //maintenance:false,
+  //maintenancePage: "/maintenance.html",
   timeoutMs: 8000, // abort a request after 8s
   cacheMinutes: 5, // reuse the last good response for this long
   staleMinutes: 0, // if Supabase fails, allow a cache up to this old
 };
 
 // --- Maintenance mode guard -----------------------------------------------
-if (window.SUPABASE_CONFIG.maintenance) {
-  const onMaintenancePage = window.location.pathname.endsWith("maintenance.html");
-  if (!onMaintenancePage) {
-    const inPagesDir = window.location.pathname.includes("/pages/");
-    const target = inPagesDir ? "../maintenance.html" : "maintenance.html";
-    window.location.replace(target);
-  }
-}
+//if (window.SUPABASE_CONFIG.maintenance) {
+  //const onMaintenancePage = window.location.pathname.endsWith("maintenance.html");
+  //if (!onMaintenancePage) {
+    //const inPagesDir = window.location.pathname.includes("/pages/");
+    //const target = inPagesDir ? "../maintenance.html" : "maintenance.html";
+    //window.location.replace(target);
+  //}
+//}
 
 const CATALOG_CACHE_KEY = "catalog_cache_v2";
 
