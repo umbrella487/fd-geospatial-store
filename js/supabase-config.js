@@ -11,22 +11,21 @@
 window.SUPABASE_CONFIG = {
   url: "https://wczurthctfzgrpxxqwqm.supabase.co",
   publishableKey: "sb_publishable_yPxZFfHkGBvpMHtDDisFtw_nJMaCD9G",
-  //maintenance:false,
-  //maintenancePage: "/maintenance.html",
+  maintenance:false,
+  maintenancePage: "/maintenance.html",
   timeoutMs: 8000, // abort a request after 8s
   cacheMinutes: 5, // reuse the last good response for this long
   staleMinutes: 0, // if Supabase fails, allow a cache up to this old
 };
 
 // --- Maintenance mode guard -----------------------------------------------
-//if (window.SUPABASE_CONFIG.maintenance) {
-  //const onMaintenancePage = window.location.pathname.endsWith("maintenance.html");
-  //if (!onMaintenancePage) {
-    //const inPagesDir = window.location.pathname.includes("/pages/");
-    //const target = inPagesDir ? "../maintenance.html" : "maintenance.html";
-    //window.location.replace(target);
-  //}
-//}
+if (window.SUPABASE_CONFIG.maintenance === true) {
+  const onMaintenancePage = window.location.pathname.endsWith("maintenance.html");
+  if (!onMaintenancePage) {
+    const inPagesDir = window.location.pathname.includes("/pages/");
+    window.location.replace(inPagesDir ? "../maintenance.html" : "maintenance.html");
+  }
+}
 
 const CATALOG_CACHE_KEY = "catalog_cache_v2";
 
@@ -121,11 +120,13 @@ async function fetchFromSupabase(cfg) {
 // Order: fresh cache -> Supabase -> recent stale cache -> reject (error).
 // Pass { force: true } to skip the cache (used by the Retry button).
 window.loadCatalog = async function (opts) {
-  if (cfg.maintenance) {
-  throw new Error("Store is currently in maintenance mode.");
-}
+
   const force = !!(opts && opts.force);
   const cfg = window.SUPABASE_CONFIG || {};
+
+  if (cfg.maintenance === true) {
+  throw new Error("Store is currently in maintenance mode.");
+  }
 
   if (!cfg.url || !cfg.publishableKey) {
     throw new Error("Supabase is not configured (missing url or key).");

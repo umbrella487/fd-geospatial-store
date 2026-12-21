@@ -340,6 +340,8 @@
       var btn = grid.querySelector(".store-retry");
       if (btn) {
         btn.addEventListener("click", function () {
+          btn.disabled = true;
+          btn.textContent = "Retrying\u2026";
           hydrate(true);
         });
       }
