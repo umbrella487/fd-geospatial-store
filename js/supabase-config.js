@@ -11,7 +11,7 @@
 window.SUPABASE_CONFIG = {
   url: "https://wczurthctfzgrpxxqwqm.supabase.co",
   publishableKey: "sb_publishable_yPxZFfHkGBvpMHtDDisFtw_nJMaCD9G",
-  maintenance: false, // set to true to redirect all pages to maintenance.html
+  maintenance: true, // set to true to redirect all pages to maintenance.html
   timeoutMs: 8000, // abort a request after 8s
   cacheMinutes: 5, // reuse the last good response for this long
   staleMinutes: 0, // 0 = disabled; if > 0, reuse a cache up to this many minutes old when Supabase fails
@@ -19,9 +19,12 @@ window.SUPABASE_CONFIG = {
 
 // --- Maintenance mode guard -----------------------------------------------
 if (window.SUPABASE_CONFIG.maintenance === true) {
-  const onMaintenancePage = window.location.pathname.endsWith("maintenance.html");
-  if (!onMaintenancePage) {
-    const inPagesDir = window.location.pathname.includes("/pages/");
+  const path = window.location.pathname;
+  const onMaintenancePage = path.endsWith("maintenance.html");
+  // contact.html must stay reachable: it's the "urgent quote" escape hatch.
+  const allowedDuringMaintenance = path.endsWith("contact.html");
+  if (!onMaintenancePage && !allowedDuringMaintenance) {
+    const inPagesDir = path.includes("/pages/");
     window.location.replace(inPagesDir ? "../maintenance.html" : "maintenance.html");
   }
 }
