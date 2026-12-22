@@ -143,9 +143,9 @@
         const label = item.Label || (isFree ? "Free" : "Request Quote");
         const badgeClass = isFree ? "badge-price badge-free" : "badge-price";
         const badgeStyle = isFree ? "" : ' style="background:#eef4fb;color:#0067c0;"';
-        const isOutOfStock = item.status === "out_of_stock" || item.stock_qty === 0;
+        const isOutOfStock = !isDownload && (item.status === "out_of_stock" || item.stock_qty === 0);
         const isLowStock = !isOutOfStock && item.status === "low_stock";
-        const statusBadge = isOutOfStock
+        const statusBadge = isDownload ? "" : isOutOfStock
           ? '<span class="badge-price" style="background:#fee2e2;color:#b91c1c;margin-left:6px;">Out of Stock</span>'
           : isLowStock
             ? '<span class="badge-price" style="background:#fef3c7;color:#b45309;margin-left:6px;">Low Stock</span>'

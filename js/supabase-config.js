@@ -20,9 +20,9 @@ window.SUPABASE_CONFIG = {
 // --- Maintenance mode guard -----------------------------------------------
 if (window.SUPABASE_CONFIG.maintenance === true) {
   const path = window.location.pathname;
-  const onMaintenancePage = path.endsWith("maintenance.html");
+  const onMaintenancePage = /\/maintenance(\.html)?\/?$/.test(path);
   // contact.html must stay reachable: it's the "urgent quote" escape hatch.
-  const allowedDuringMaintenance = path.endsWith("contact.html");
+  const allowedDuringMaintenance = /\/contact(\.html)?\/?$/.test(path);
   if (!onMaintenancePage && !allowedDuringMaintenance) {
     const inPagesDir = path.includes("/pages/");
     window.location.replace(inPagesDir ? "../maintenance.html" : "maintenance.html");
