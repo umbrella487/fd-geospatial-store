@@ -154,11 +154,48 @@
     </div>
 
     <div class="actions">
-      <a href="index.html" class="btn btn-primary">Try Again</a>
+      <a href="index.html" class="btn btn-primary" id="tryAgain">Try Again</a>
       <a href="pages/contact.html" class="btn btn-secondary">Contact for Urgent Quotes</a>
     </div>
 
     <footer>&copy; 2026 FD Geospatial Store. All rights reserved.</footer>
   </main>
+
+  <script>
+    // The maintenance guard (js/supabase-config.js) redirects every page back
+    // here while maintenance is on, so a plain link to index.html would bounce.
+    // Try Again checks whether the site is back: it loads index.html in a
+    // hidden fetch — if that page's config still says maintenance:true we stay
+    // here and say so; otherwise we navigate.
+    (function () {
+      var btn = document.getElementById("tryAgain");
+      if (!btn) return;
+      btn.addEventListener("click", function (e) {
+        e.preventDefault();
+        var label = btn.textContent;
+        btn.textContent = "Checking\u2026";
+        btn.style.pointerEvents = "none";
+        fetch("js/supabase-config.js?t=" + Date.now(), { cache: "no-store" })
+          .then(function (r) { return r.text(); })
+          .then(function (text) {
+            var stillOn = /maintenance\s*:\s*true/.test(text);
+            if (stillOn) {
+              btn.textContent = "Still under maintenance";
+              btn.setAttribute("aria-disabled", "true");
+              setTimeout(function () {
+                btn.textContent = label;
+                btn.style.pointerEvents = "";
+              }, 1800);
+            } else {
+              window.location.href = "index.html";
+            }
+          })
+          .catch(function () {
+            // Can't check (offline etc.) — just try to load the store.
+            window.location.href = "index.html";
+          });
+      });
+    })();
+  </script>
 </body>
 </html>

@@ -11,11 +11,10 @@
 window.SUPABASE_CONFIG = {
   url: "https://wczurthctfzgrpxxqwqm.supabase.co",
   publishableKey: "sb_publishable_yPxZFfHkGBvpMHtDDisFtw_nJMaCD9G",
-  maintenance:false,
-  maintenancePage: "/maintenance.html",
+  maintenance: false, // set to true to redirect all pages to maintenance.html
   timeoutMs: 8000, // abort a request after 8s
   cacheMinutes: 5, // reuse the last good response for this long
-  staleMinutes: 0, // if Supabase fails, allow a cache up to this old
+  staleMinutes: 0, // 0 = disabled; if > 0, reuse a cache up to this many minutes old when Supabase fails
 };
 
 // --- Maintenance mode guard -----------------------------------------------
@@ -117,10 +116,9 @@ async function fetchFromSupabase(cfg) {
 }
 
 // Shared catalog loader.
-// Order: fresh cache -> Supabase -> recent stale cache -> reject (error).
+// Order: fresh cache -> Supabase -> (optional stale cache, see staleMinutes) -> reject.
 // Pass { force: true } to skip the cache (used by the Retry button).
 window.loadCatalog = async function (opts) {
-
   const force = !!(opts && opts.force);
   const cfg = window.SUPABASE_CONFIG || {};
 
