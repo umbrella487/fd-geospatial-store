@@ -11,7 +11,7 @@
 window.SUPABASE_CONFIG = {
   url: "https://wczurthctfzgrpxxqwqm.supabase.co",
   publishableKey: "sb_publishable_yPxZFfHkGBvpMHtDDisFtw_nJMaCD9G",
-  maintenance: true, // set to true to redirect all pages to maintenance.html
+  maintenance: false, // set to true to redirect all pages to maintenance.html
   timeoutMs: 8000, // abort a request after 8s
   cacheMinutes: 5, // reuse the last good response for this long
   staleMinutes: 0, // 0 = disabled; if > 0, reuse a cache up to this many minutes old when Supabase fails
