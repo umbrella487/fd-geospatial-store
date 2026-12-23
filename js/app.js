@@ -212,20 +212,46 @@
     });
   }
 
+  function cartButtonContent(btn) {
+    btn.innerHTML =
+      '<span class="cart-btn-icon" aria-hidden="true">' +
+        '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+          '<circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle>' +
+          '<path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>' +
+        '</svg>' +
+      '</span>' +
+      '<span class="cart-btn-label">Cart</span>' +
+      '<span class="cart-btn-count" data-cart-count>0</span>';
+  }
+
+  function updateCartButton(btn, count) {
+    var el = btn.querySelector("[data-cart-count]");
+    if (!el) return;
+    el.textContent = String(count);
+    btn.classList.toggle("has-items", count > 0);
+    if (count > 0) {
+      btn.classList.remove("bump");
+      // force reflow so the animation restarts on every increment
+      void btn.offsetWidth;
+      btn.classList.add("bump");
+    }
+  }
+
   function mountHeaderCart() {
     var nav = document.querySelector(".nav-links");
     if (nav && window.StoreCart && !document.getElementById("headerCartBtn")) {
       var cartBtn = document.createElement("button");
       cartBtn.type = "button";
       cartBtn.id = "headerCartBtn";
-      cartBtn.className = "btn btn-secondary cart-nav-btn";
-      cartBtn.textContent = "Cart (0)";
+      cartBtn.className = "cart-btn";
+      cartBtn.setAttribute("aria-label", "Open cart");
+      cartButtonContent(cartBtn);
       cartBtn.addEventListener("click", function () {
         if (window.CheckoutDrawer) window.CheckoutDrawer.open();
       });
       nav.appendChild(cartBtn);
       window.StoreCart.subscribe(function (s) {
-        cartBtn.textContent = "Cart (" + s.count + ")";
+        updateCartButton(cartBtn, s.count);
       });
     }
 
@@ -235,15 +261,15 @@
       var fab = document.createElement("button");
       fab.type = "button";
       fab.id = "floatingCartBtn";
-      fab.className = "cart-fab";
+      fab.className = "cart-btn cart-fab";
       fab.setAttribute("aria-label", "Open cart");
-      fab.textContent = "Cart (0)";
+      cartButtonContent(fab);
       fab.addEventListener("click", function () {
         if (window.CheckoutDrawer) window.CheckoutDrawer.open();
       });
       document.body.appendChild(fab);
       window.StoreCart.subscribe(function (s) {
-        fab.textContent = "Cart (" + s.count + ")";
+        updateCartButton(fab, s.count);
       });
     }
   }
