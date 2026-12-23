@@ -1,20 +1,9 @@
 (function () {
   "use strict";
 
-  // ---------------------------------------------------------------------------
-  // Listing-page helpers
-  // ---------------------------------------------------------------------------
-
-  // Every listing page has a different set of filter chips, and the catalog
-  // stores only one canonical `category` per item. This computes the set of
-  // tokens a card should carry so it matches the right chips on every page:
-  //   - the canonical category (e.g. "instruments", "drones", "handheld-gps")
-  //   - "instruments" for any hardware product whose category is a hardware
-  //     subcategory (e.g. "drones"), so the home page's Survey Instruments chip
-  //     still catches it
-  //   - the tag-based subcategory (total-station / gnss / accessories) when the
-  //     page actually has a chip for it
   var HARDWARE_CATEGORIES = ["instruments", "drones"];
+  var catalogById = {};
+
   function filterTokens(item, pills) {
     var tokens = [item.category];
     if (
@@ -48,12 +37,46 @@
     return s || "#";
   }
 
+  function formatPriceHtml(item) {
+    var curr = item.currency || "GHS";
+    var hasPrice = item.price !== null && item.price !== undefined && !isNaN(Number(item.price));
+    var price = hasPrice ? Number(item.price) : null;
+
+    if (hasPrice && price === 0 && item.isDigital) {
+      return '<span class="badge-price badge-free">Free</span>';
+    }
+    if (!hasPrice) {
+      return '<span class="price-current" style="color:#6b7280;">Price on request</span>';
+    }
+    var sale = curr + " " + price.toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (item.originalPrice && item.originalPrice > price) {
+      var orig = curr + " " + Number(item.originalPrice).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      var pct = item.discountPercent || Math.round((1 - price / item.originalPrice) * 100);
+      return (
+        '<span class="price-wrap">' +
+          '<strong class="price-current">' + escapeHtml(sale) + '</strong>' +
+          '<del class="price-original">' + escapeHtml(orig) + '</del>' +
+          (pct > 0 ? '<span class="price-discount">-' + pct + '%</span>' : '') +
+        '</span>'
+      );
+    }
+    return '<strong class="price-current">' + escapeHtml(sale) + "</strong>";
+  }
+
   function cardHtml(item, hrefPrefix, pills) {
-    var isFree = item.price === 0;
-    var badge = isFree
-      ? '<span class="badge-price badge-free">Free</span>'
-      : '<span class="badge-price" style="background:#eef4fb;color:#0067c0;">Request Quote</span>';
+    var isFree = item.isDigital && item.price !== null && Number(item.price) === 0;
+    var hasPrice = item.price !== null && item.price !== undefined && !isNaN(Number(item.price));
+    var isQuoteOnly = !isFree && !hasPrice;
+    var isOutOfStock = !item.isDigital && (item.status === "out_of_stock" || item.stock_qty === 0);
     var href = hrefPrefix + "product.html?id=" + encodeURIComponent(item.id);
+    var actionBtn = isFree
+      ? '<a class="btn btn-secondary" style="padding:5px 10px;font-size:12px;" href="' + escapeHtml(href) + '">View</a>'
+      : isQuoteOnly
+        ? '<a class="btn btn-secondary" style="padding:5px 10px;font-size:12px;" href="' + escapeHtml(href) + '">View</a>'
+        : isOutOfStock
+          ? '<span class="badge-price" style="background:#fee2e2;color:#b91c1c;">Out of Stock</span>'
+          : '<button type="button" class="btn btn-primary card-add-btn" data-add-id="' + escapeHtml(item.id) + '" style="padding:5px 10px;font-size:12px;">Add to Cart</button>';
+
     return (
       '<article class="product-card" data-category="' +
       escapeHtml(filterTokens(item, pills).join(" ")) +
@@ -75,112 +98,47 @@
       escapeHtml(item.name) +
       "</h3>" +
       '<div class="card-author">' +
-      (isFree ? "Geospatial Store" : "Survey Hardware") +
+      (item.isDigital ? "Digital Solution" : "Survey Hardware") +
       "</div>" +
       '<p class="card-desc">' +
       escapeHtml(item.summary) +
       "</p>" +
-      '<div class="card-footer">' +
-      badge +
+      '<div class="card-footer" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+      formatPriceHtml(item) +
+      actionBtn +
       "</div>" +
       "</div>" +
       "</article>"
     );
   }
 
-  function productIdFromCard(card) {
-    var href = card.getAttribute("data-href") || "";
-    var q = href.indexOf("?");
-    if (q === -1) return null;
-    return new URLSearchParams(href.slice(q + 1)).get("id");
-  }
-
-  // True when the card already displays this catalog item and matches the
-  // right filter chips on this page, so the update can leave the existing DOM
-  // node alone (no repaint / flick).
-  function cardMatches(card, item, pills) {
-    var title = card.querySelector(".card-title");
-    if (!title || title.textContent.trim() !== String(item.name).trim()) return false;
-    var desc = card.querySelector(".card-desc");
-    if (desc && desc.textContent.trim() !== String(item.summary).trim()) return false;
-    var tag = card.querySelector(".card-tag");
-    if (tag && tag.textContent.trim() !== String(item.tag).trim()) return false;
-
-    // Only the tokens that affect filtering on this page need to match.
-    var actual = (card.getAttribute("data-category") || "").split(/\s+/);
-    var relevant = filterTokens(item, pills).filter(function (t) {
-      return pills.indexOf(t) !== -1;
-    });
-    for (var i = 0; i < relevant.length; i++) {
-      if (actual.indexOf(relevant[i]) === -1) return false;
-    }
-    return true;
-  }
-
-  // Update the cards in place, matching by product id. Works with an empty
-  // grid too (every item is then appended). Entries that no longer exist in
-  // the database are removed.
-  function updateCards(grid, items, hrefPrefix, pills) {
-    var byId = {};
-    items.forEach(function (item) {
-      byId[item.id] = item;
-    });
-
-    var existing = Array.prototype.slice.call(
-      grid.querySelectorAll(".product-card"),
-    );
-    var seen = {};
-    existing.forEach(function (card) {
-      var id = productIdFromCard(card);
-      if (!id || !byId[id]) {
-        card.remove();
-        return;
-      }
-      seen[id] = true;
-      if (cardMatches(card, byId[id], pills)) return;
-      card.outerHTML = cardHtml(byId[id], hrefPrefix, pills);
-    });
-
-    var newItems = items.filter(function (item) {
-      return !seen[item.id];
-    });
-    if (newItems.length) {
-      grid.insertAdjacentHTML(
-        "beforeend",
-        newItems
-          .map(function (item) {
-            return cardHtml(item, hrefPrefix, pills);
-          })
-          .join(""),
-      );
-    }
-  }
-
   function makeCardClickable(card) {
-    if (card.getAttribute("data-wired")) return; // avoid double listeners
+    if (card.getAttribute("data-wired")) return;
     var targetUrl = card.getAttribute("data-href");
     if (!targetUrl) return;
     card.setAttribute("data-wired", "1");
     card.addEventListener("click", function (e) {
-      if (e.target.closest("a")) return;
+      var addBtn = e.target.closest("[data-add-id]");
+      if (addBtn) {
+        e.stopPropagation();
+        var item = catalogById[addBtn.getAttribute("data-add-id")];
+        if (item && window.StoreCart) {
+          window.StoreCart.addItem(item, 1);
+          if (window.CheckoutDrawer) window.CheckoutDrawer.open();
+        }
+        return;
+      }
+      if (e.target.closest("a, button")) return;
       window.location.href = targetUrl;
     });
   }
 
   function wireCards(grid) {
-    grid
-      .querySelectorAll(".product-card[data-category]")
-      .forEach(makeCardClickable);
+    grid.querySelectorAll(".product-card[data-category]").forEach(makeCardClickable);
   }
 
-  // ---------------------------------------------------------------------------
-  // Loading / error / empty states
-  // ---------------------------------------------------------------------------
-
   function removeCards(grid) {
-    grid.querySelectorAll(".product-card").forEach(function (c) {
-      c.remove();
-    });
+    grid.querySelectorAll(".product-card").forEach(function (c) { c.remove(); });
   }
 
   function clearMessage(grid) {
@@ -192,15 +150,16 @@
     clearMessage(grid);
     grid.insertAdjacentHTML(
       "afterbegin",
-      '<div class="store-message" role="status" style="grid-column:1/-1;' +
-        'padding:40px 16px;text-align:center;color:#555;width:100%;">' +
+      '<div class="store-message" role="status" style="grid-column:1/-1;padding:40px 16px;text-align:center;color:#555;width:100%;">' +
         html +
         "</div>",
     );
   }
 
-  // Comparison table (instruments page): built from each product's specs and
-  // quote link in the database, so it never drifts from the catalog.
+  function updateCards(grid, items, hrefPrefix, pills) {
+    grid.innerHTML = items.map(function (item) { return cardHtml(item, hrefPrefix, pills); }).join("");
+  }
+
   function hideComparison() {
     var sec = document.getElementById("comparisonSection");
     if (sec) sec.style.display = "none";
@@ -239,25 +198,19 @@
         "</tr>";
     });
     html +=
-      '<tr><td style="padding:10px 14px;font-weight:600;">Action</td>' +
+      '<tr><td style="padding:10px 14px;font-weight:600;">Price</td>' +
       list.map(function (i) {
-        // var url = (i.action && i.action.url) || "contact.html?item=" + encodeURIComponent(i.name);
-        var rawUrl = (i.action && i.action.url) || "contact.html?item=" + encodeURIComponent(i.name);
-        var url = safeUrl(rawUrl);
-        return '<td style="padding:10px 14px;"><a href="' + escapeHtml(url) +
-          '" class="btn btn-primary" style="padding:5px 10px;font-size:12px;">' +
-          escapeHtml((i.action && i.action.label) || "Request Quote") + "</a></td>";
+        return '<td style="padding:10px 14px;">' + formatPriceHtml(i) + "</td>";
       }).join("") +
       "</tr></tbody></table>";
     holder.innerHTML = html;
     sec.style.display = "";
   }
 
-  // Hero counters (index page): numbers come from the database, not the HTML.
   function updateStats(items) {
     var counts = {
-      hardware: items.filter(function (i) { return i.price !== 0; }).length,
-      free: items.filter(function (i) { return i.price === 0; }).length,
+      hardware: items.filter(function (i) { return !i.isDigital; }).length,
+      free: items.filter(function (i) { return i.isDigital && i.price !== null && Number(i.price) === 0; }).length,
     };
     document.querySelectorAll("[data-stat]").forEach(function (el) {
       var key = el.getAttribute("data-stat");
@@ -265,11 +218,45 @@
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Page wiring (runs on every page that includes app.js)
-  // ---------------------------------------------------------------------------
+  function mountHeaderCart() {
+    var nav = document.querySelector(".nav-links");
+    if (nav && window.StoreCart && !document.getElementById("headerCartBtn")) {
+      var cartBtn = document.createElement("button");
+      cartBtn.type = "button";
+      cartBtn.id = "headerCartBtn";
+      cartBtn.className = "btn btn-secondary cart-nav-btn";
+      cartBtn.textContent = "Cart (0)";
+      cartBtn.addEventListener("click", function () {
+        if (window.CheckoutDrawer) window.CheckoutDrawer.open();
+      });
+      nav.appendChild(cartBtn);
+      window.StoreCart.subscribe(function (s) {
+        cartBtn.textContent = "Cart (" + s.count + ")";
+      });
+    }
+
+    // The header nav (with the cart button) is hidden on small screens, so add
+    // a floating cart button that CSS shows only on mobile.
+    if (window.StoreCart && !document.getElementById("floatingCartBtn")) {
+      var fab = document.createElement("button");
+      fab.type = "button";
+      fab.id = "floatingCartBtn";
+      fab.className = "cart-fab";
+      fab.setAttribute("aria-label", "Open cart");
+      fab.textContent = "Cart (0)";
+      fab.addEventListener("click", function () {
+        if (window.CheckoutDrawer) window.CheckoutDrawer.open();
+      });
+      document.body.appendChild(fab);
+      window.StoreCart.subscribe(function (s) {
+        fab.textContent = "Cart (" + s.count + ")";
+      });
+    }
+  }
 
   function initListing() {
+    mountHeaderCart();
+
     var menuBtn = document.getElementById("menuToggle");
     var sidebar = document.getElementById("sidebar");
     if (menuBtn && sidebar) {
@@ -279,23 +266,18 @@
     }
 
     var grid = document.querySelector(".store-grid");
-    if (!grid) return; // not a listing page
+    if (!grid) return;
 
     var activeFilter = "all";
     var searchTerm = "";
 
     function applyView() {
-      grid
-        .querySelectorAll(".product-card[data-category]")
-        .forEach(function (card) {
-          var tokens = (card.getAttribute("data-category") || "").split(/\s+/);
-          var matchesFilter =
-            activeFilter === "all" || tokens.indexOf(activeFilter) !== -1;
-          var matchesSearch =
-            !searchTerm ||
-            card.innerText.toLowerCase().indexOf(searchTerm) !== -1;
-          card.style.display = matchesFilter && matchesSearch ? "flex" : "none";
-        });
+      grid.querySelectorAll(".product-card[data-category]").forEach(function (card) {
+        var tokens = (card.getAttribute("data-category") || "").split(/\s+/);
+        var matchesFilter = activeFilter === "all" || tokens.indexOf(activeFilter) !== -1;
+        var matchesSearch = !searchTerm || card.innerText.toLowerCase().indexOf(searchTerm) !== -1;
+        card.style.display = matchesFilter && matchesSearch ? "flex" : "none";
+      });
     }
 
     var pillList = [];
@@ -304,9 +286,7 @@
       var f = pill.getAttribute("data-filter");
       if (f && f !== "all") pillList.push(f);
       pill.addEventListener("click", function () {
-        pills.forEach(function (p) {
-          p.classList.remove("active");
-        });
+        pills.forEach(function (p) { p.classList.remove("active"); });
         pill.classList.add("active");
         activeFilter = pill.getAttribute("data-filter");
         applyView();
@@ -321,21 +301,17 @@
       });
     }
 
-    wireCards(grid);
-
     var hrefPrefix = grid.getAttribute("data-href-prefix") || "";
-    var scope = grid.getAttribute("data-scope"); // e.g. "free" or "hardware"
+    var scope = grid.getAttribute("data-scope");
 
     function showError() {
-      removeCards(grid); // never leave stale or placeholder products visible
+      removeCards(grid);
       hideComparison();
       showMessage(
         grid,
         "<p><strong>We couldn't load the products.</strong></p>" +
           "<p>Please check your connection and try again.</p>" +
-          '<button type="button" class="store-retry" style="margin-top:12px;' +
-          "padding:8px 20px;border:0;border-radius:6px;background:#0067c0;" +
-          'color:#fff;cursor:pointer;">Retry</button>',
+          '<button type="button" class="store-retry" style="margin-top:12px;padding:8px 20px;border:0;border-radius:6px;background:#0067c0;color:#fff;cursor:pointer;">Retry</button>',
       );
       var btn = grid.querySelector(".store-retry");
       if (btn) {
@@ -348,7 +324,6 @@
     }
 
     function hydrate(force) {
-      // Only show a loading message when there is nothing on screen yet.
       if (!grid.querySelector(".product-card")) {
         showMessage(grid, "<p>Loading products\u2026</p>");
       }
@@ -362,11 +337,13 @@
       window
         .loadCatalog({ force: !!force })
         .then(function (items) {
+          catalogById = {};
+          (items || []).forEach(function (i) { catalogById[i.id] = i; });
           updateStats(items || []);
           renderComparison(items || []);
           var scoped = (items || []).filter(function (item) {
-            if (scope === "free") return item.price === 0;
-            if (scope === "hardware") return item.price !== 0;
+            if (scope === "digital" || scope === "free") return item.isDigital;
+            if (scope === "hardware") return !item.isDigital;
             return true;
           });
           if (!scoped.length) {

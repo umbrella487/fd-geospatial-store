@@ -15,6 +15,10 @@ window.SUPABASE_CONFIG = {
   timeoutMs: 8000, // abort a request after 8s
   cacheMinutes: 5, // reuse the last good response for this long
   staleMinutes: 0, // 0 = disabled; if > 0, reuse a cache up to this many minutes old when Supabase fails
+  // Optional: endpoint that emails order receipts + digital download links.
+  // Leave empty and the success screen just shows the download link inline.
+  mailEndpoint: "",
+  mailAnonKey: "",
 };
 
 // --- Maintenance mode guard -----------------------------------------------
@@ -34,11 +38,34 @@ const CATALOG_CACHE_KEY = "catalog_cache_v2";
 // Normalise Supabase rows (snake_case columns) into the single shape the UI
 // expects. camelCase keys are still accepted so either column style works.
 function normalizeProduct(r) {
+  const price = r.price !== null && r.price !== undefined ? Number(r.price) : null;
+  const originalPrice =
+    r.original_price !== null && r.original_price !== undefined
+      ? Number(r.original_price)
+      : r.originalPrice !== undefined
+        ? Number(r.originalPrice)
+        : null;
+  const discountPercent =
+    r.discount_percent !== null && r.discount_percent !== undefined
+      ? Number(r.discount_percent)
+      : null;
+
+  const isDigital =
+    typeof r.is_digital === "boolean"
+      ? r.is_digital
+      : r.fulfillment_type === "digital" ||
+        (r.action && r.action.type === "download");
+
   return {
     id: r.id,
     name: r.name,
     category: r.category,
-    price: r.price !== null && r.price !== undefined ? Number(r.price) : null,
+    price,
+    originalPrice: originalPrice && originalPrice > (price || 0) ? originalPrice : null,
+    discountPercent: discountPercent && discountPercent > 0 ? discountPercent : null,
+    isDigital,
+    downloadUrl: r.download_url || (r.action && r.action.url) || "",
+    currency: r.currency || "GHS",
     Label: r.Label !== undefined ? r.Label : r.label,
     summary: r.summary,
     status: r.status || "in_stock",
@@ -81,8 +108,6 @@ function writeCache(rows) {
 // --- Supabase fetch with timeout -------------------------------------------
 async function fetchFromSupabase(cfg) {
   const base = cfg.url.replace(/\/+$/, "");
-  // Hide archived products but keep rows whose status is NULL
-  // (a plain status=neq.archived would silently drop those).
   const endpoint =
     base +
     "/rest/v1/products?select=*" +
@@ -105,8 +130,6 @@ async function fetchFromSupabase(cfg) {
     const rows = await res.json();
     if (!Array.isArray(rows)) throw new Error("Unexpected response shape");
     if (rows.length === 0) {
-      // 200 + [] means either the table is empty or RLS has no SELECT policy
-      // for the anon role. The page shows "no products"; this tells you why.
       console.warn(
         "Supabase returned 0 products. If the table has rows, add a SELECT " +
           "policy on 'products' for the anon role.",
@@ -119,14 +142,12 @@ async function fetchFromSupabase(cfg) {
 }
 
 // Shared catalog loader.
-// Order: fresh cache -> Supabase -> (optional stale cache, see staleMinutes) -> reject.
-// Pass { force: true } to skip the cache (used by the Retry button).
 window.loadCatalog = async function (opts) {
   const force = !!(opts && opts.force);
   const cfg = window.SUPABASE_CONFIG || {};
 
   if (cfg.maintenance === true) {
-  throw new Error("Store is currently in maintenance mode.");
+    throw new Error("Store is currently in maintenance mode.");
   }
 
   if (!cfg.url || !cfg.publishableKey) {
@@ -142,7 +163,7 @@ window.loadCatalog = async function (opts) {
 
   try {
     const rows = await fetchFromSupabase(cfg);
-    if (rows.length) writeCache(rows); // never cache an empty result
+    if (rows.length) writeCache(rows);
     return rows.map(normalizeProduct);
   } catch (err) {
     if (age < (cfg.staleMinutes ?? 30) * 60 * 1000) {

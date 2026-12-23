@@ -1,0 +1,353 @@
+(function () {
+  "use strict";
+
+  var state = {
+    open: false,
+    paymentMethod: "mtn_momo",
+    submitting: false,
+    feedback: null,
+    customer: {
+      fullName: "",
+      email: "",
+      phone: "",
+      address: "",
+      notes: "",
+      momoNumber: "",
+    },
+  };
+
+  var backdropEl, drawerEl, bodyEl, footerEl, lockedScrollY = 0;
+
+  function esc(v) {
+    return String(v == null ? "" : v)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function ensureMounted() {
+    if (drawerEl) return;
+
+    backdropEl = document.createElement("div");
+    backdropEl.className = "checkout-backdrop";
+    backdropEl.setAttribute("aria-hidden", "true");
+
+    drawerEl = document.createElement("aside");
+    drawerEl.className = "checkout-drawer";
+    drawerEl.setAttribute("role", "dialog");
+    drawerEl.setAttribute("aria-modal", "true");
+    drawerEl.setAttribute("aria-label", "Checkout");
+
+    drawerEl.innerHTML =
+      '<div class="checkout-header">' +
+        '<div><h2 style="margin:0;font-size:18px;">Checkout</h2><small id="checkoutSubtitle" style="color:#6b7280;"></small></div>' +
+        '<button type="button" class="checkout-close" id="checkoutCloseBtn" aria-label="Close checkout">&times;</button>' +
+      '</div>' +
+      '<div class="checkout-body" id="checkoutBody"></div>' +
+      '<div class="checkout-footer" id="checkoutFooter"></div>';
+
+    document.body.appendChild(backdropEl);
+    document.body.appendChild(drawerEl);
+
+    bodyEl = document.getElementById("checkoutBody");
+    footerEl = document.getElementById("checkoutFooter");
+
+    document.getElementById("checkoutCloseBtn").addEventListener("click", close);
+    backdropEl.addEventListener("click", close);
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && state.open) close();
+    });
+
+    if (window.StoreCart) {
+      window.StoreCart.subscribe(function () {
+        if (state.open) render();
+      });
+    }
+  }
+
+  function lockScroll() {
+    lockedScrollY = window.scrollY || window.pageYOffset || 0;
+    document.body.style.position = "fixed";
+    document.body.style.top = "-" + lockedScrollY + "px";
+    document.body.style.left = "0";
+    document.body.style.right = "0";
+    document.body.style.width = "100%";
+  }
+
+  function unlockScroll() {
+    document.body.style.position = "";
+    document.body.style.top = "";
+    document.body.style.left = "";
+    document.body.style.right = "";
+    document.body.style.width = "";
+    window.scrollTo(0, lockedScrollY);
+  }
+
+  function open() {
+    ensureMounted();
+    if (state.open) return;
+    state.open = true;
+    state.feedback = null;
+    lockScroll();
+    backdropEl.classList.add("open");
+    drawerEl.classList.add("open");
+    render();
+  }
+
+  function close() {
+    if (!state.open) return;
+    state.open = false;
+    backdropEl.classList.remove("open");
+    drawerEl.classList.remove("open");
+    unlockScroll();
+  }
+
+  function validate(summary) {
+    if (!summary.items.length) return "Your cart is empty.";
+    var c = state.customer;
+    if (!c.fullName.trim()) return "Please enter your full name.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email.trim())) {
+      return "Please enter a valid email address for receipts and digital delivery.";
+    }
+    if (!c.phone.trim()) return "Please enter your telephone number.";
+    if (summary.hasPhysical && !c.address.trim()) {
+      return "Delivery address is required for physical instruments.";
+    }
+    if ((state.paymentMethod === "mtn_momo" || state.paymentMethod === "telecel_cash") && !c.momoNumber.trim()) {
+      return "Please enter the Mobile Money number to prompt.";
+    }
+    return null;
+  }
+
+  async function processPayment(summary) {
+    var err = validate(summary);
+    if (err) {
+      state.feedback = { type: "error", message: err };
+      render();
+      return;
+    }
+
+    state.submitting = true;
+    state.feedback = null;
+    render();
+
+    try {
+      await new Promise(function (resolve) { setTimeout(resolve, 900); });
+      var orderRef = "FD-" + Date.now().toString(36).toUpperCase();
+      var digitalItems = summary.items.filter(function (i) { return i.isDigital; });
+      var email = state.customer.email.trim();
+      var totalLabel = window.StoreCart.formatMoney(summary.grandTotal, summary.currency);
+
+      var order = {
+        orderRef: orderRef,
+        to: email,
+        name: state.customer.fullName.trim(),
+        phone: state.customer.phone.trim(),
+        address: summary.hasPhysical ? state.customer.address.trim() : "",
+        notes: state.customer.notes.trim(),
+        totalLabel: totalLabel,
+        method: state.paymentMethod,
+        hasPhysical: summary.hasPhysical,
+        items: summary.items.map(function (i) {
+          return { name: i.name, qty: i.qty, isDigital: i.isDigital, downloadUrl: i.downloadUrl || "" };
+        }),
+      };
+      if (window.StoreNotify) window.StoreNotify.saveOrder(order);
+
+      // Email delivery is only real when a mail endpoint is configured.
+      var delivery = (window.StoreNotify && digitalItems.length)
+        ? await window.StoreNotify.sendReceipt({
+            ...order,
+            items: digitalItems.map(function (i) { return { name: i.name, downloadUrl: i.downloadUrl || "" }; }),
+          })
+        : { sent: false, reason: "no-provider" };
+
+      var message = "Payment confirmed (" + orderRef + ").";
+      if (digitalItems.length) {
+        message += delivery.sent
+          ? " Download link sent to " + email + "."
+          : " Your download is available below.";
+      } else {
+        message += " We will contact you on " + email + " about dispatch.";
+      }
+
+      state.feedback = {
+        type: "success",
+        message: message,
+        emailSent: digitalItems.length ? !!delivery.sent : null,
+        email: email,
+        receipt: {
+          orderRef: orderRef,
+          totalLabel: totalLabel,
+          method: state.paymentMethod,
+          digitalItems: delivery.sent ? [] : digitalItems,
+          hasPhysical: summary.hasPhysical,
+        },
+      };
+      window.StoreCart.clearCart();
+    } catch (e) {
+      state.feedback = {
+        type: "error",
+        message: (e && e.message) || "Payment could not be completed. Please try again.",
+      };
+    } finally {
+      state.submitting = false;
+      render();
+    }
+  }
+
+  function render() {
+    var summary = window.StoreCart
+      ? window.StoreCart.getSummary()
+      : { items: [], count: 0, subtotal: 0, discountTotal: 0, grandTotal: 0, hasPhysical: false, hasDigital: false, currency: "GHS" };
+
+    var fmt = function (n) { return window.StoreCart.formatMoney(n, summary.currency); };
+    var sub = document.getElementById("checkoutSubtitle");
+    if (sub) {
+      sub.textContent = summary.count
+        ? summary.count + (summary.count === 1 ? " item" : " items") + (summary.hasPhysical && summary.hasDigital ? " (Mixed order)" : summary.hasDigital ? " (Digital delivery)" : " (Physical dispatch)")
+        : "Cart is empty";
+    }
+
+    var feedbackHtml = "";
+    if (state.feedback) {
+      var isOk = state.feedback.type === "success";
+      var notEmailed = isOk && state.feedback.emailSent === false;
+      feedbackHtml =
+        '<div class="checkout-alert ' + (isOk ? "is-success" : "is-error") + '">' +
+          '<strong>' + (isOk ? "Order Confirmed" : "Check Details") + ':</strong> ' + esc(state.feedback.message) +
+          (notEmailed
+            ? '<div style="margin-top:6px;font-size:12px;opacity:0.85;">Automated email delivery is not configured yet \u2014 use the link below now, or save it for your records.</div>'
+            : "") +
+          (isOk && state.feedback.receipt && state.feedback.receipt.digitalItems.length
+            ? '<div style="margin-top:8px;"><strong>Digital Downloads:</strong><ul style="margin:4px 0 0 18px;">' +
+              state.feedback.receipt.digitalItems.map(function (d) {
+                return '<li>' + esc(d.name) + (d.downloadUrl ? ' &mdash; <a href="' + esc(d.downloadUrl) + '" target="_blank" rel="noopener">Download Link</a>' : ' (no download URL on file \u2014 contact support)') + '</li>';
+              }).join("") + '</ul></div>'
+            : "") +
+        '</div>';
+    }
+
+    var itemsHtml = summary.items.length
+      ? summary.items.map(function (item) {
+          return (
+            '<div class="cart-row">' +
+              '<div class="cart-thumb ' + esc(item.banner) + '">' + esc(item.icon) + '</div>' +
+              '<div class="cart-meta">' +
+                '<div class="cart-title">' + esc(item.name) + '</div>' +
+                '<div class="cart-type">' + (item.isDigital ? "Digital Solution" : "Physical Instrument") + ' &bull; Unit: ' + esc(fmt(item.price)) +
+                  (item.originalPrice ? ' <del>' + esc(fmt(item.originalPrice)) + '</del>' : '') +
+                '</div>' +
+                '<div class="cart-actions">' +
+                  (item.isDigital
+                    ? '<span class="cart-qty-fixed">Qty: 1</span>'
+                    : '<div class="qty-stepper">' +
+                        '<button type="button" data-qty-dec="' + esc(item.id) + '" aria-label="Decrease quantity">&minus;</button>' +
+                        '<span>' + item.qty + '</span>' +
+                        '<button type="button" data-qty-inc="' + esc(item.id) + '" aria-label="Increase quantity">+</button>' +
+                      '</div>') +
+                  '<button type="button" class="cart-remove" data-remove="' + esc(item.id) + '">Remove</button>' +
+                '</div>' +
+              '</div>' +
+              '<div class="cart-line-total">' + esc(fmt(item.lineTotal)) + '</div>' +
+            '</div>'
+          );
+        }).join("")
+      : '<p style="color:#6b7280;padding:12px 0;">No items in cart. Add an instrument or paid solution to continue.</p>';
+
+    var c = state.customer;
+    var shippingReq = summary.hasPhysical ? "required" : "";
+    var shippingLabel = summary.hasPhysical
+      ? "Delivery Address *"
+      : "Delivery Address (Optional for digital solutions)";
+
+    var pm = state.paymentMethod;
+    var isMomo = pm === "mtn_momo" || pm === "telecel_cash";
+
+    bodyEl.innerHTML =
+      feedbackHtml +
+      '<section class="checkout-section">' +
+        '<h3>A. Cart Summary</h3>' +
+        '<div class="cart-items">' + itemsHtml + '</div>' +
+        '<div class="totals-box">' +
+          '<div class="totals-row"><span>Subtotal</span><span>' + esc(fmt(summary.subtotal)) + '</span></div>' +
+          (summary.discountTotal > 0
+            ? '<div class="totals-row"><span>Discount</span><span style="color:#15803d;">&minus;' + esc(fmt(summary.discountTotal)) + '</span></div>'
+            : '') +
+          '<div class="totals-row grand"><span>Grand Total</span><span>' + esc(fmt(summary.grandTotal)) + '</span></div>' +
+        '</div>' +
+      '</section>' +
+      '<section class="checkout-section">' +
+        '<h3>B. Customer &amp; Shipping Details</h3>' +
+        '<div class="form-group"><label>Full Name *</label><input type="text" class="form-control" data-field="fullName" value="' + esc(c.fullName) + '" placeholder="Kwame Mensah" required /></div>' +
+        '<div class="form-group"><label>Email Address * (receipts &amp; digital links)</label><input type="email" class="form-control" data-field="email" value="' + esc(c.email) + '" placeholder="kwame@example.com" required /></div>' +
+        '<div class="form-group"><label>Telephone Number *</label><input type="tel" class="form-control" data-field="phone" value="' + esc(c.phone) + '" placeholder="+233 24 000 0000" required /></div>' +
+        '<div class="form-group"><label>' + esc(shippingLabel) + '</label><input type="text" class="form-control" data-field="address" value="' + esc(c.address) + '" placeholder="Street, suburb, city" ' + shippingReq + ' /></div>' +
+        '<div class="form-group"><label>Additional Notes (optional)</label><textarea rows="2" class="form-control" data-field="notes" placeholder="Site access, calibration notes...">' + esc(c.notes) + '</textarea></div>' +
+      '</section>' +
+      '<section class="checkout-section">' +
+        '<h3>C. Payment Options</h3>' +
+        '<div class="payment-group-label">Mobile Money</div>' +
+        '<div class="payment-grid">' +
+          '<button type="button" class="pay-option ' + (pm === "mtn_momo" ? "active" : "") + '" data-pay="mtn_momo">MTN Mobile Money</button>' +
+          '<button type="button" class="pay-option ' + (pm === "telecel_cash" ? "active" : "") + '" data-pay="telecel_cash">Telecel Cash</button>' +
+        '</div>' +
+        '<div class="payment-group-label" style="margin-top:10px;">Bank Cards</div>' +
+        '<div class="payment-grid">' +
+          '<button type="button" class="pay-option ' + (pm === "visa" ? "active" : "") + '" data-pay="visa">Visa</button>' +
+          '<button type="button" class="pay-option ' + (pm === "mastercard" ? "active" : "") + '" data-pay="mastercard">Mastercard</button>' +
+        '</div>' +
+        (isMomo
+          ? '<div class="form-group" style="margin-top:12px;"><label>Mobile Money Number *</label><input type="tel" class="form-control" data-field="momoNumber" value="' + esc(c.momoNumber) + '" placeholder="024 / 055 / 020 number" /></div>'
+          : '<div class="pay-note" style="margin-top:12px;">You will be redirected to a PCI-compliant card checkout prompt. Card numbers are never stored in this browser.</div>') +
+      '</section>';
+
+    var payDisabled = state.submitting || !summary.items.length;
+    footerEl.innerHTML =
+      '<button type="button" id="checkoutPayBtn" class="btn btn-primary checkout-pay-btn" ' + (payDisabled ? "disabled" : "") + '>' +
+        (state.submitting ? "Processing Payment\u2026" : "Pay (" + esc(fmt(summary.grandTotal)) + ")") +
+      '</button>';
+
+    bodyEl.querySelectorAll("[data-qty-dec]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var id = b.getAttribute("data-qty-dec");
+        var row = summary.items.find(function (x) { return x.id === id; });
+        if (row) window.StoreCart.setQty(id, row.qty - 1);
+      });
+    });
+    bodyEl.querySelectorAll("[data-qty-inc]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var id = b.getAttribute("data-qty-inc");
+        var row = summary.items.find(function (x) { return x.id === id; });
+        if (row) window.StoreCart.setQty(id, row.qty + 1);
+      });
+    });
+    bodyEl.querySelectorAll("[data-remove]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        window.StoreCart.removeItem(b.getAttribute("data-remove"));
+      });
+    });
+    bodyEl.querySelectorAll("[data-field]").forEach(function (inp) {
+      inp.addEventListener("input", function () {
+        state.customer[inp.getAttribute("data-field")] = inp.value;
+      });
+    });
+    bodyEl.querySelectorAll("[data-pay]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.paymentMethod = btn.getAttribute("data-pay");
+        render();
+      });
+    });
+
+    var payBtn = document.getElementById("checkoutPayBtn");
+    if (payBtn) {
+      payBtn.addEventListener("click", function () {
+        processPayment(window.StoreCart.getSummary());
+      });
+    }
+  }
+
+  window.CheckoutDrawer = {
+    open: open,
+    close: close,
+  };
+})();

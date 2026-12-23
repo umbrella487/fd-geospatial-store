@@ -56,6 +56,9 @@
   </div>
 
   <script src="../js/supabase-config.js"></script>
+  <script src="../js/cart.js"></script>
+  <script src="../js/notify.js"></script>
+  <script src="../js/checkout-drawer.js"></script>
   <script src="../js/app.js"></script>
   <script>
     (async function () {
@@ -63,9 +66,8 @@
       const params = new URLSearchParams(window.location.search);
       const id = params.get("id");
       let item = null;
+      let selectedQty = 1;
 
-      // Everything that comes from the database is escaped before it is
-      // written into the page, and links may only be http(s) or relative.
       const esc = (v) => String(v == null ? "" : v)
         .replace(/&/g, "&amp;").replace(/</g, "&lt;")
         .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -75,6 +77,25 @@
         return s || "#";
       };
       const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+
+      function formatPrice(it) {
+        const curr = it.currency || "GHS";
+        const hasPrice = it.price !== null && it.price !== undefined && !isNaN(Number(it.price));
+        const price = hasPrice ? Number(it.price) : null;
+        if (hasPrice && price === 0 && it.isDigital) return '<span class="badge-price badge-free">Free</span>';
+        if (!hasPrice) {
+          // No price in the catalog: the item is quote-only. Don't print the
+          // "Request Quote" label where the price normally goes.
+          return `<strong class="price-current" style="font-size:16px;color:#6b7280;">Price on request</strong>`;
+        }
+        const sale = curr + " " + price.toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (it.originalPrice && it.originalPrice > price) {
+          const orig = curr + " " + Number(it.originalPrice).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+          const pct = it.discountPercent || Math.round((1 - price / it.originalPrice) * 100);
+          return `<span class="price-wrap"><strong class="price-current" style="font-size:18px;">${esc(sale)}</strong><del class="price-original" style="font-size:14px;">${esc(orig)}</del>${pct > 0 ? `<span class="price-discount">-${pct}%</span>` : ""}</span>`;
+        }
+        return `<strong class="price-current" style="font-size:18px;">${esc(sale)}</strong>`;
+      }
 
       function showMessage(title, text, withRetry) {
         root.innerHTML = `
@@ -88,7 +109,6 @@
         if (retry) retry.addEventListener("click", load);
       }
 
-      // ---- Screenshot lightbox (wired once) ------------------------------
       const lightbox = document.getElementById("screenshotLightbox");
       const stage = document.getElementById("lightboxStage");
       const lbTitle = document.getElementById("lightboxTitle");
@@ -108,7 +128,6 @@
       lightbox.addEventListener("click", (e) => { if (e.target === lightbox) closeLightbox(); });
       document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeLightbox(); });
 
-      // ---- Load + render -------------------------------------------------
       async function load() {
         root.innerHTML = '<div class="page-card"><p style="color:var(--text-secondary);">Loading product details...</p></div>';
 
@@ -119,7 +138,6 @@
 
         let catalog;
         try {
-          // force: always ask the database so price and stock are current
           catalog = await window.loadCatalog({ force: true });
         } catch (err) {
           console.error("Failed to load product:", err);
@@ -132,37 +150,56 @@
           showMessage("Product not found", "The requested item could not be found in the catalog.", false);
           return;
         }
+        selectedQty = 1;
         render(item);
       }
 
       function render(item) {
         document.title = item.name + " — FD Geospatial Store";
 
-        const isFree = item.price === 0;
+        const isDigital = !!item.isDigital;
+        const isFree = isDigital && item.price !== null && Number(item.price) === 0;
+        const hasPrice = item.price !== null && item.price !== undefined && !isNaN(Number(item.price));
+        const isQuoteOnly = !isFree && !hasPrice;
         const isDownload = item.action && item.action.type === "download";
-        const label = item.Label || (isFree ? "Free" : "Request Quote");
-        const badgeClass = isFree ? "badge-price badge-free" : "badge-price";
-        const badgeStyle = isFree ? "" : ' style="background:#eef4fb;color:#0067c0;"';
-        const isOutOfStock = !isDownload && (item.status === "out_of_stock" || item.stock_qty === 0);
-        const isLowStock = !isOutOfStock && item.status === "low_stock";
+        const isOutOfStock = !isDigital && (item.status === "out_of_stock" || item.stock_qty === 0);
+        const isLowStock = !isDigital && !isOutOfStock && item.status === "low_stock";
+        const maxQty = isDigital ? 1 : Math.max(1, Number(item.stock_qty || 99));
+
         const statusBadge = isDownload ? "" : isOutOfStock
           ? '<span class="badge-price" style="background:#fee2e2;color:#b91c1c;margin-left:6px;">Out of Stock</span>'
           : isLowStock
             ? '<span class="badge-price" style="background:#fef3c7;color:#b45309;margin-left:6px;">Low Stock</span>'
             : '<span class="badge-price" style="background:#dcfce7;color:#15803d;margin-left:6px;">In Stock</span>';
-        const actionUrl = isOutOfStock
-          ? "#"
-          : (isDownload ? safeUrl(item.action.url) : `contact.html?item=${encodeURIComponent(item.name)}`);
-        const actionLabel = isOutOfStock
-          ? "Out of Stock"
-          : ((item.action && item.action.label) || (isDownload ? "Download" : "Request Quote"));
-        const actionAttrs = isOutOfStock
-          ? ' style="background:#9ca3af;pointer-events:none;cursor:not-allowed;" aria-disabled="true"'
-          : "";
 
-        // Where "Back" goes if the row has no backPage / backLabel
         const backPage = safeUrl(item.backPage || (isFree ? "geospatial-solutions.html" : "instruments.html"));
         const backLabel = item.backLabel || (isFree ? "Solutions" : "Instruments");
+
+        const qtyControlHtml = (!isFree && !isQuoteOnly && !isDigital && !isOutOfStock)
+          ? `<div class="product-qty-row">
+               <label>Quantity:</label>
+               <div class="qty-stepper">
+                 <button type="button" id="qtyDecBtn" aria-label="Decrease quantity">&minus;</button>
+                 <span id="qtyValue">${selectedQty}</span>
+                 <button type="button" id="qtyIncBtn" aria-label="Increase quantity">+</button>
+               </div>
+               <small style="color:#6b7280;">Max ${esc(maxQty)} available</small>
+             </div>`
+          : "";
+
+        let actionButtonsHtml = "";
+        if (isFree) {
+          const dlUrl = safeUrl((item.action && item.action.url) || item.downloadUrl || "#");
+          actionButtonsHtml = `<a href="${esc(dlUrl)}" class="btn btn-primary">${esc((item.action && item.action.label) || "Download")}</a>`;
+        } else if (isQuoteOnly) {
+          actionButtonsHtml = `<a href="contact.html?item=${encodeURIComponent(item.name)}" class="btn btn-primary">Request a Quote</a>`;
+        } else if (isOutOfStock) {
+          actionButtonsHtml = `<button type="button" class="btn btn-primary" disabled style="background:#9ca3af;cursor:not-allowed;">Out of Stock</button>`;
+        } else {
+          actionButtonsHtml = `
+            <button type="button" id="buyNowBtn" class="btn btn-primary">Buy Now</button>
+            <button type="button" id="addToCartBtn" class="btn btn-secondary">Add to Cart</button>`;
+        }
 
         const specEntries = Object.entries(item.specs || {})
           .map(([k, v]) => `<div class="info-box"><h4>${esc(k)}</h4><p>${esc(v)}</p></div>`)
@@ -182,7 +219,6 @@
               </div>
             </div>`).join("");
 
-        // Ratings: shown only when the database actually has a score.
         const rating = item.rating || {};
         const hasRating = rating.score != null && rating.score !== "" && !isNaN(Number(rating.score));
         let ratingSection = "";
@@ -232,7 +268,6 @@
             return `<div class="info-box"><h4>${esc(k)}</h4><p>${valHtml}</p></div>`;
           }).join("");
 
-        // Sections with no data are left out instead of showing empty headings.
         const section = (title, body) => body
           ? `<section class="store-section"><div class="store-section-header"><h2>${title}</h2></div>${body}</section>`
           : "";
@@ -249,9 +284,12 @@
               <div class="detail-app-icon ${esc(item.banner)}">${esc(item.icon)}</div>
               <div class="detail-meta">
                 <h1>${esc(item.name)}</h1>
-                <p>${esc(item.tag)} &bull; <span class="${badgeClass}"${badgeStyle}>${esc(label)}</span>${statusBadge}</p>
+                <p style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span>${esc(item.tag)}</span> &bull; ${formatPrice(item)}${statusBadge}
+                </p>
+                ${qtyControlHtml}
                 <div style="display:flex;gap:12px;flex-wrap:wrap;">
-                  <a href="${esc(actionUrl)}" class="btn btn-primary"${actionAttrs}>${esc(actionLabel)}</a>
+                  ${actionButtonsHtml}
                   <a href="${esc(backPage)}" class="btn btn-secondary">Back to ${esc(backLabel)}</a>
                 </div>
               </div>
@@ -271,6 +309,37 @@
             <p>&copy; 2026 FD Geospatial Store. All rights reserved.</p>
           </footer>
         `;
+
+        const decBtn = document.getElementById("qtyDecBtn");
+        const incBtn = document.getElementById("qtyIncBtn");
+        const qtyVal = document.getElementById("qtyValue");
+        if (decBtn && incBtn && qtyVal) {
+          decBtn.addEventListener("click", () => {
+            selectedQty = Math.max(1, selectedQty - 1);
+            qtyVal.textContent = String(selectedQty);
+          });
+          incBtn.addEventListener("click", () => {
+            selectedQty = Math.min(maxQty, selectedQty + 1);
+            qtyVal.textContent = String(selectedQty);
+          });
+        }
+
+        const buyNowBtn = document.getElementById("buyNowBtn");
+        if (buyNowBtn) {
+          buyNowBtn.addEventListener("click", () => {
+            if (window.StoreCart) window.StoreCart.addItem(item, selectedQty);
+            if (window.CheckoutDrawer) window.CheckoutDrawer.open();
+          });
+        }
+
+        const addToCartBtn = document.getElementById("addToCartBtn");
+        if (addToCartBtn) {
+          addToCartBtn.addEventListener("click", () => {
+            if (window.StoreCart) window.StoreCart.addItem(item, selectedQty);
+            addToCartBtn.textContent = "Added!";
+            setTimeout(() => { addToCartBtn.textContent = "Add to Cart"; }, 1200);
+          });
+        }
 
         document.querySelectorAll(".screenshot-thumb").forEach((el) => {
           el.addEventListener("click", () => openLightbox(Number(el.dataset.ssIdx)));
