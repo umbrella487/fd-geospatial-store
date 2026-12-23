@@ -31,12 +31,6 @@
       .replace(/"/g, "&quot;");
   }
 
-  function safeUrl(value) {
-    var s = String(value == null ? "" : value).trim();
-    if (/^[a-z][a-z0-9+.\-]*:/i.test(s) && !/^https?:/i.test(s)) return "#";
-    return s || "#";
-  }
-
   function formatPriceHtml(item) {
     var curr = item.currency || "GHS";
     var hasPrice = item.price !== null && item.price !== undefined && !isNaN(Number(item.price));
@@ -69,13 +63,13 @@
     var isQuoteOnly = !isFree && !hasPrice;
     var isOutOfStock = !item.isDigital && (item.status === "out_of_stock" || item.stock_qty === 0);
     var href = hrefPrefix + "product.html?id=" + encodeURIComponent(item.id);
-    var actionBtn = isFree
+    // Free tools and quote-only items aren't directly purchasable: link to the
+    // detail page; priced items get an inline Add to Cart.
+    var actionBtn = (isFree || isQuoteOnly)
       ? '<a class="btn btn-secondary" style="padding:5px 10px;font-size:12px;" href="' + escapeHtml(href) + '">View</a>'
-      : isQuoteOnly
-        ? '<a class="btn btn-secondary" style="padding:5px 10px;font-size:12px;" href="' + escapeHtml(href) + '">View</a>'
-        : isOutOfStock
-          ? '<span class="badge-price" style="background:#fee2e2;color:#b91c1c;">Out of Stock</span>'
-          : '<button type="button" class="btn btn-primary card-add-btn" data-add-id="' + escapeHtml(item.id) + '" style="padding:5px 10px;font-size:12px;">Add to Cart</button>';
+      : isOutOfStock
+        ? '<span class="badge-price" style="background:#fee2e2;color:#b91c1c;">Out of Stock</span>'
+        : '<button type="button" class="btn btn-primary card-add-btn" data-add-id="' + escapeHtml(item.id) + '" style="padding:5px 10px;font-size:12px;">Add to Cart</button>';
 
     return (
       '<article class="product-card" data-category="' +
@@ -123,8 +117,8 @@
         e.stopPropagation();
         var item = catalogById[addBtn.getAttribute("data-add-id")];
         if (item && window.StoreCart) {
-          window.StoreCart.addItem(item, 1);
-          if (window.CheckoutDrawer) window.CheckoutDrawer.open();
+          var added = window.StoreCart.addItem(item, 1);
+          if (added !== false && window.CheckoutDrawer) window.CheckoutDrawer.open();
         }
         return;
       }

@@ -205,7 +205,7 @@
     if (sub) {
       sub.textContent = summary.count
         ? summary.count + (summary.count === 1 ? " item" : " items") + (summary.hasPhysical && summary.hasDigital ? " (Mixed order)" : summary.hasDigital ? " (Digital delivery)" : " (Physical dispatch)")
-        : "Cart is empty";
+        : (state.feedback && state.feedback.type === "success" ? "Order complete" : "Cart is empty");
     }
 
     var feedbackHtml = "";
@@ -225,6 +225,24 @@
               }).join("") + '</ul></div>'
             : "") +
         '</div>';
+    }
+
+    // After a successful order the cart is empty: show the confirmation on its
+    // own instead of an empty checkout form (which would also hide the alert
+    // above the fold).
+    if (state.feedback && state.feedback.type === "success" && !summary.items.length) {
+      bodyEl.innerHTML = feedbackHtml;
+      bodyEl.scrollTop = 0;
+      footerEl.innerHTML =
+        '<button type="button" id="checkoutDoneBtn" class="btn btn-primary checkout-pay-btn">Continue Shopping</button>';
+      var doneBtn = document.getElementById("checkoutDoneBtn");
+      if (doneBtn) {
+        doneBtn.addEventListener("click", function () {
+          state.feedback = null;
+          close();
+        });
+      }
+      return;
     }
 
     var itemsHtml = summary.items.length
