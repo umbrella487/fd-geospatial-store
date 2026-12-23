@@ -10,7 +10,7 @@
 // ---------------------------------------------------------------------------
 window.SUPABASE_CONFIG = {
   url: "https://wczurthctfzgrpxxqwqm.supabase.co",
-  publishableKey: "sb_publishable_yPxZFfHkGBvpMHtDDisFtw_nJMaCD9G1",
+  publishableKey: "sb_publishable_yPxZFfHkGBvpMHtDDisFtw_nJMaCD9G",
   maintenance: false, // set to true to redirect all pages to maintenance.html
   timeoutMs: 8000, // abort a request after 8s
   cacheMinutes: 5, // reuse the last good response for this long
