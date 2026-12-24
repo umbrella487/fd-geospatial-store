@@ -46,20 +46,26 @@
           Have a question about an instrument, order, or geospatial tool? Send us a message and we will get back to you.
         </p>
 
-        <form onsubmit="event.preventDefault(); alert('Thank you for reaching out.');">
+        <!-- Netlify Forms: Netlify detects this form at deploy time and emails each
+             submission to the address set under Forms > Submission notifications. -->
+        <form id="contactForm" name="contact" method="POST" data-netlify="true" netlify-honeypot="bot-field">
+          <p hidden aria-hidden="true">
+            <label>Leave this empty: <input type="text" name="bot-field" tabindex="-1" autocomplete="off" /></label>
+          </p>
           <div class="form-group">
             <label for="name">Name</label>
-            <input type="text" id="name" class="form-control" placeholder="Your name" required />
+            <input type="text" id="name" name="name" class="form-control" placeholder="Your name" autocomplete="name" maxlength="120" required />
           </div>
           <div class="form-group">
             <label for="email">Email</label>
-            <input type="email" id="email" class="form-control" placeholder="you@example.com" required />
+            <input type="email" id="email" name="email" class="form-control" placeholder="you@example.com" autocomplete="email" maxlength="200" required />
           </div>
           <div class="form-group">
             <label for="message">Message</label>
-            <textarea id="message" rows="5" class="form-control" placeholder="Write your message..." required></textarea>
+            <textarea id="message" name="message" rows="5" class="form-control" placeholder="Write your message..." maxlength="5000" required></textarea>
           </div>
-          <button type="submit" class="btn btn-primary">Send Message</button>
+          <button type="submit" id="contactSend" class="btn btn-primary">Send Message</button>
+          <div id="contactStatus" role="status" aria-live="polite" style="margin-top:14px;font-size:14px;"></div>
         </form>
       </section>
 
@@ -83,6 +89,57 @@
           msg.value = "Inquiry about: " + item + "\n\nQuantity: \nDelivery location: ";
         }
       }
+
+      // ---- Send the message through Netlify Forms (AJAX, no page reload) ----
+      const form = document.getElementById("contactForm");
+      const sendBtn = document.getElementById("contactSend");
+      const status = document.getElementById("contactStatus");
+
+      function show(text, ok) {
+        status.textContent = text;
+        status.style.color = ok ? "#15803d" : "#b91c1c";
+      }
+
+      form.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        if (!form.reportValidity()) return;
+
+        // Spam bots fill the hidden field; pretend success and send nothing.
+        if (form.elements["bot-field"].value) {
+          show("Thank you. Your message has been sent.", true);
+          form.reset();
+          return;
+        }
+
+        sendBtn.disabled = true;
+        const label = sendBtn.textContent;
+        sendBtn.textContent = "Sending\u2026";
+        show("", true);
+
+        const body = new URLSearchParams(new FormData(form));
+        body.set("form-name", form.getAttribute("name"));
+
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 15000);
+        try {
+          const res = await fetch("/", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: body.toString(),
+            signal: controller.signal,
+          });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          show("Thank you. Your message has been sent and we will get back to you soon.", true);
+          form.reset();
+        } catch (err) {
+          console.error("Contact form failed:", err);
+          show("Sorry, your message could not be sent. Please check your connection and try again.", false);
+        } finally {
+          clearTimeout(timer);
+          sendBtn.disabled = false;
+          sendBtn.textContent = label;
+        }
+      });
     })();
   </script>
 </body>
