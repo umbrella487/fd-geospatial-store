@@ -6,6 +6,9 @@
     paymentMethod: "mtn_momo",
     submitting: false,
     feedback: null,
+    // When paying by Mobile Money, reuse the telephone number by default
+    // instead of making the customer type it a second time.
+    momoSameAsPhone: true,
     customer: {
       fullName: "",
       email: "",
@@ -101,6 +104,13 @@
     unlockScroll();
   }
 
+  // The number a Mobile Money prompt should be sent to: the phone number when
+  // "same as telephone number" is on, otherwise the separately-entered one.
+  function effectiveMomoNumber() {
+    var c = state.customer;
+    return (state.momoSameAsPhone ? c.phone : c.momoNumber).trim();
+  }
+
   function validate(summary) {
     if (!summary.items.length) return "Your cart is empty.";
     var c = state.customer;
@@ -112,7 +122,7 @@
     if (summary.hasPhysical && !c.address.trim()) {
       return "Delivery address is required for physical instruments.";
     }
-    if ((state.paymentMethod === "mtn_momo" || state.paymentMethod === "telecel_cash") && !c.momoNumber.trim()) {
+    if ((state.paymentMethod === "mtn_momo" || state.paymentMethod === "telecel_cash") && !effectiveMomoNumber()) {
       return "Please enter the Mobile Money number to prompt.";
     }
     return null;
@@ -142,6 +152,7 @@
         to: email,
         name: state.customer.fullName.trim(),
         phone: state.customer.phone.trim(),
+        momoNumber: effectiveMomoNumber(),
         address: summary.hasPhysical ? state.customer.address.trim() : "",
         notes: state.customer.notes.trim(),
         totalLabel: totalLabel,
@@ -315,7 +326,20 @@
           '<button type="button" class="pay-option ' + (pm === "mastercard" ? "active" : "") + '" data-pay="mastercard">Mastercard</button>' +
         '</div>' +
         (isMomo
-          ? '<div class="form-group" style="margin-top:12px;"><label>Mobile Money Number *</label><input type="tel" class="form-control" data-field="momoNumber" value="' + esc(c.momoNumber) + '" placeholder="024 / 055 / 020 number" /></div>'
+          ? '<div class="momo-same-switch">' +
+              '<label class="switch" for="momoSameSwitch">' +
+                '<input type="checkbox" id="momoSameSwitch" data-momo-same ' + (state.momoSameAsPhone ? "checked" : "") + ' />' +
+                '<span class="switch-track" aria-hidden="true"></span>' +
+                '<span class="switch-label">Use my telephone number for payment</span>' +
+              '</label>' +
+            '</div>' +
+            (state.momoSameAsPhone
+              ? '<div class="momo-using-phone" id="momoUsingPhone">' +
+                  (c.phone.trim()
+                    ? 'Mobile Money prompt will be sent to <strong>' + esc(c.phone.trim()) + '</strong>'
+                    : 'Enter your telephone number above and the prompt will be sent there.') +
+                '</div>'
+              : '<div class="form-group" style="margin-top:12px;"><label>Mobile Money Number *</label><input type="tel" class="form-control" data-field="momoNumber" value="' + esc(c.momoNumber) + '" placeholder="024 / 055 / 020 number" /></div>')
           : '<div class="pay-note" style="margin-top:12px;">You will be redirected to a PCI-compliant card checkout prompt. Card numbers are never stored in this browser.</div>') +
       '</section>';
 
@@ -346,9 +370,26 @@
     });
     bodyEl.querySelectorAll("[data-field]").forEach(function (inp) {
       inp.addEventListener("input", function () {
-        state.customer[inp.getAttribute("data-field")] = inp.value;
+        var field = inp.getAttribute("data-field");
+        state.customer[field] = inp.value;
+        if (field === "phone") {
+          var hint = document.getElementById("momoUsingPhone");
+          if (hint) {
+            var p = inp.value.trim();
+            hint.innerHTML = p
+              ? 'Mobile Money prompt will be sent to <strong>' + esc(p) + '</strong>'
+              : 'Enter your telephone number above and the prompt will be sent there.';
+          }
+        }
       });
     });
+    var sameSwitch = bodyEl.querySelector("[data-momo-same]");
+    if (sameSwitch) {
+      sameSwitch.addEventListener("change", function () {
+        state.momoSameAsPhone = sameSwitch.checked;
+        render();
+      });
+    }
     bodyEl.querySelectorAll("[data-pay]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         state.paymentMethod = btn.getAttribute("data-pay");
