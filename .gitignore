@@ -1,0 +1,14 @@
+# Local tooling / scratch files
+node_modules/
+
+# Temporary QA and dev helper scripts
+.tmp-*
+.tmp*
+.qa*
+*.tmp
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*~
