@@ -33,7 +33,7 @@ if (window.SUPABASE_CONFIG.maintenance === true) {
   }
 }
 
-const CATALOG_CACHE_KEY = "catalog_cache_v2";
+const CATALOG_CACHE_KEY = "catalog_cache_v3";
 
 // Normalise Supabase rows (snake_case columns) into the single shape the UI
 // expects. camelCase keys are still accepted so either column style works.
@@ -72,6 +72,7 @@ function normalizeProduct(r) {
     stock_qty: r.stock_qty ?? 1,
     tag: r.tag,
     icon: r.icon,
+    iconImage: r.icon_image || r.iconImage || null,
     banner: r.banner,
     backPage: r.backPage || r.back_page,
     backLabel: r.backLabel || r.back_label,
@@ -106,36 +107,148 @@ function writeCache(rows) {
 }
 
 // --- Supabase fetch with timeout -------------------------------------------
-async function fetchFromSupabase(cfg) {
+// The product data is split across 8 tables (ERD: guide/fd_store_product_tables_erd.html,
+// schema + seed: supabase/schema_and_seed.sql):
+//   products, product_pages, product_specs, product_highlights,
+//   product_screenshots, product_ratings, product_reviews, product_info
+// This fetches them in parallel and assembles the flat shape the UI expects.
+async function fetchTable(cfg, path, signal) {
   const base = cfg.url.replace(/\/+$/, "");
-  const endpoint =
-    base +
-    "/rest/v1/products?select=*" +
-    "&or=(status.is.null,status.neq.archived)" +
-    "&order=name.asc";
+  const res = await fetch(base + "/rest/v1/" + path, {
+    headers: { apikey: cfg.publishableKey, Accept: "application/json" },
+    signal,
+  });
+  if (!res.ok) throw new Error("Supabase " + path + " -> HTTP " + res.status);
+  const rows = await res.json();
+  if (!Array.isArray(rows)) throw new Error("Unexpected response for " + path);
+  return rows;
+}
 
+function assembleProducts(tables) {
+  const byId = {};
+  const list = (tables.products || []).map((r) => {
+    const p = Object.assign({}, r);
+    p._specs = [];
+    p._highlights = [];
+    p._screenshots = [];
+    p._info = [];
+    p._page = null;
+    p._rating = null;
+    p._reviews = [];
+    byId[r.id] = p;
+    return p;
+  });
+
+  const attach = (rows, fn) => rows.forEach((row) => {
+    const p = byId[row.product_id];
+    if (p) fn(p, row);
+  });
+
+  attach(tables.pages || [], (p, r) => { p._page = r; });
+  attach(tables.specs || [], (p, r) => p._specs.push(r));
+  attach(tables.highlights || [], (p, r) => p._highlights.push(r));
+  attach(tables.screenshots || [], (p, r) => p._screenshots.push(r));
+  attach(tables.ratings || [], (p, r) => { p._rating = r; });
+  attach(tables.reviews || [], (p, r) => p._reviews.push(r));
+  attach(tables.info || [], (p, r) => p._info.push(r));
+
+  const sortByPosition = (a, b) => (a.position ?? 0) - (b.position ?? 0);
+
+  return list.map((p) => {
+    const page = p._page || {};
+    const specs = {};
+    p._specs.sort(sortByPosition).forEach((s) => { specs[s.name] = s.value; });
+
+    const highlights = p._highlights.sort(sortByPosition).map((h) => h.body);
+
+    const screenshots = p._screenshots.sort(sortByPosition).map((s) => ({
+      title: s.title,
+      caption: s.caption,
+      style: s.style,
+      imageUrl: s.image_url || null,
+    }));
+
+    const info = {};
+    p._info
+      .slice()
+      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || String(a.label).localeCompare(String(b.label)))
+      .forEach((i) => { info[i.label] = i.value; });
+
+    let rating = {};
+    if (p._rating) {
+      const featured = p._reviews.find((r) => r.is_featured) || p._reviews[0] || null;
+      rating = {
+        score: p._rating.score,
+        count: p._rating.rating_count,
+        distribution: p._rating.distribution,
+        featuredReview: featured
+          ? {
+              author: featured.author,
+              date: featured.review_date,
+              stars: featured.stars,
+              title: featured.title,
+              body: featured.body,
+            }
+          : null,
+      };
+    }
+
+    const action = {
+      type: page.action_type || "quote",
+      label: page.action_label || "Request Quote",
+      url: page.action_url || "",
+    };
+
+    return {
+      id: p.id,
+      name: p.name,
+      category: p.category,
+      price: p.price,
+      label: p.label,
+      summary: p.summary,
+      status: p.status,
+      stock_qty: p.stock_qty,
+      tag: p.tag,
+      icon: p.icon,
+      icon_image: p.icon_image || null,
+      banner: page.banner || "banner-blue",
+      back_page: page.back_page || "instruments.html",
+      back_label: page.back_label || "Instruments",
+      specs,
+      highlights,
+      action,
+      screenshots,
+      rating,
+      additional_info: info,
+    };
+  });
+}
+
+async function fetchFromSupabase(cfg) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), cfg.timeoutMs || 8000);
   try {
-    const res = await fetch(endpoint, {
-      headers: {
-        apikey: cfg.publishableKey,
-        Accept: "application/json",
-      },
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      throw new Error("Supabase responded with HTTP " + res.status);
-    }
-    const rows = await res.json();
-    if (!Array.isArray(rows)) throw new Error("Unexpected response shape");
-    if (rows.length === 0) {
+    const signal = controller.signal;
+    const core =
+      "products?select=*&or=(status.is.null,status.neq.archived)&order=name.asc";
+    const [products, pages, specs, highlights, screenshots, ratings, reviews, info] =
+      await Promise.all([
+        fetchTable(cfg, core, signal),
+        fetchTable(cfg, "product_pages?select=*", signal),
+        fetchTable(cfg, "product_specs?select=*", signal),
+        fetchTable(cfg, "product_highlights?select=*", signal),
+        fetchTable(cfg, "product_screenshots?select=*", signal),
+        fetchTable(cfg, "product_ratings?select=*", signal),
+        fetchTable(cfg, "product_reviews?select=*", signal),
+        fetchTable(cfg, "product_info?select=*", signal),
+      ]);
+    if (products.length === 0) {
       console.warn(
         "Supabase returned 0 products. If the table has rows, add a SELECT " +
           "policy on 'products' for the anon role.",
       );
     }
-    return rows;
+    return assembleProducts({ products, pages, specs, highlights, screenshots, ratings, reviews, info });
   } finally {
     clearTimeout(timer);
   }

@@ -119,9 +119,20 @@
       function openLightbox(idx) {
         const s = ((item && item.screenshots) || [])[idx];
         if (!s) return;
-        stage.className = "lightbox-stage " + (s.style || item.banner || "banner-blue");
-        lbTitle.textContent = s.title || "";
-        lbCaption.textContent = s.caption || "";
+        if (s.imageUrl) {
+          stage.className = "lightbox-stage lightbox-stage-image";
+          stage.innerHTML =
+            '<img class="lightbox-img" src="../' + esc(s.imageUrl) + '" alt="' + esc(s.title) + '" />' +
+            '<div class="lightbox-caption"><strong>' + esc(s.title) + '</strong>' +
+            (s.caption ? ' <span>' + esc(s.caption) + '</span>' : '') + '</div>';
+        } else {
+          stage.className = "lightbox-stage " + (s.style || item.banner || "banner-blue");
+          stage.innerHTML =
+            '<h2 id="lightboxTitle" style="margin-bottom:6px;"></h2>' +
+            '<p id="lightboxCaption" style="opacity:0.92;margin:0;"></p>';
+          document.getElementById("lightboxTitle").textContent = s.title || "";
+          document.getElementById("lightboxCaption").textContent = s.caption || "";
+        }
         lightbox.classList.add("open");
       }
       function closeLightbox() { lightbox.classList.remove("open"); }
@@ -211,14 +222,20 @@
           .join("");
 
         const screenshotsHtml = (item.screenshots || [])
-          .map((s, idx) => `
-            <div class="screenshot-thumb ${esc(s.style || item.banner)}" data-ss-idx="${idx}" tabindex="0" role="button" aria-label="Enlarge ${esc(s.title)}">
+          .map((s, idx) => {
+            const img = s.imageUrl
+              ? `<img class="screenshot-img" src="../${esc(s.imageUrl)}" alt="${esc(s.title)}" loading="lazy" />`
+              : "";
+            return `
+            <div class="screenshot-thumb ${esc(s.style || item.banner)}${s.imageUrl ? " has-image" : ""}" data-ss-idx="${idx}" tabindex="0" role="button" aria-label="Enlarge ${esc(s.title)}">
+              ${img}
               <span style="font-size:11px;text-transform:uppercase;letter-spacing:0.06em;opacity:0.85;">Preview ${idx + 1}</span>
               <div>
                 <strong style="display:block;font-size:15px;">${esc(s.title)}</strong>
                 <small>${esc(s.caption)}</small>
               </div>
-            </div>`).join("");
+            </div>`;
+          }).join("");
 
         const rating = item.rating || {};
         const hasRating = rating.score != null && rating.score !== "" && !isNaN(Number(rating.score));
@@ -282,7 +299,7 @@
 
           <section class="page-card">
             <div class="detail-header">
-              <div class="detail-app-icon ${esc(item.banner)}">${esc(item.icon)}</div>
+              <div class="detail-app-icon ${esc(item.banner)}">${item.iconImage ? `<img class="icon-img" src="../${esc(item.iconImage)}" alt="" />` : esc(item.icon)}</div>
               <div class="detail-meta">
                 <h1>${esc(item.name)}</h1>
                 <p style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">

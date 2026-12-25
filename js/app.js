@@ -31,6 +31,15 @@
       .replace(/"/g, "&quot;");
   }
 
+  // Product icon: a real image when the product has one, otherwise the
+  // 1-3 letter tile text.
+  function iconHtml(item) {
+    if (item && item.iconImage) {
+      return '<img class="icon-img" src="' + escapeHtml(item.iconImage) + '" alt="" loading="lazy" />';
+    }
+    return escapeHtml(item && item.icon);
+  }
+
   function formatPriceHtml(item) {
     var curr = item.currency || "GHS";
     var hasPrice = item.price !== null && item.price !== undefined && !isNaN(Number(item.price));
@@ -84,7 +93,7 @@
       escapeHtml(item.tag) +
       "</span>" +
       '<div class="card-icon">' +
-      escapeHtml(item.icon) +
+      iconHtml(item) +
       "</div>" +
       "</div>" +
       '<div class="card-body">' +
