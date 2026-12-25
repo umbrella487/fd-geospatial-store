@@ -55,6 +55,7 @@
       existing.price = Number(product.price || 0);
       existing.originalPrice = product.originalPrice || null;
       existing.stock_qty = maxQty;
+      existing.iconImage = product.iconImage || existing.iconImage || null;
     } else {
       items.push({
         id: product.id,
@@ -62,6 +63,7 @@
         category: product.category || "",
         tag: product.tag || "",
         icon: product.icon || "FD",
+        iconImage: product.iconImage || null,
         banner: product.banner || "banner-blue",
         price: Number(product.price || 0),
         originalPrice: product.originalPrice || null,

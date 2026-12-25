@@ -31,11 +31,31 @@
       .replace(/"/g, "&quot;");
   }
 
+  // Catalog image paths (e.g. "imgs/product-images/...") are stored relative to
+  // the site root. Resolve them against the root so they work from both the
+  // root pages (index.html) and /pages/*.html, which sit one level down.
+  function assetUrl(path) {
+    var s = String(path == null ? "" : path).trim();
+    if (!s) return "";
+    if (/^(?:[a-z][a-z0-9+.\-]*:|\/\/)/i.test(s)) return s; // already absolute
+    if (s.charAt(0) === "/") return s;
+    var inPages = /\/pages\//.test(window.location.pathname);
+    return (inPages ? "../" : "") + s.replace(/^\.\//, "");
+  }
+
   // Product icon: a real image when the product has one, otherwise the
-  // 1-3 letter tile text.
+  // 1-3 letter tile text. If the image fails to load, the error handler in
+  // wireCards() swaps in the tile so a missing file never shows a broken-image
+  // glyph.
   function iconHtml(item) {
     if (item && item.iconImage) {
-      return '<img class="icon-img" src="' + escapeHtml(item.iconImage) + '" alt="" loading="lazy" />';
+      return (
+        '<img class="icon-img" src="' +
+        escapeHtml(assetUrl(item.iconImage)) +
+        '" alt="" loading="lazy" data-icon-fallback="' +
+        escapeHtml(item.icon || "") +
+        '" />'
+      );
     }
     return escapeHtml(item && item.icon);
   }
@@ -138,6 +158,15 @@
 
   function wireCards(grid) {
     grid.querySelectorAll(".product-card[data-category]").forEach(makeCardClickable);
+    // If an icon image is missing or fails to decode, fall back to the letter
+    // tile instead of leaving a broken-image glyph in the card banner.
+    grid.querySelectorAll(".icon-img[data-icon-fallback]").forEach(function (img) {
+      img.addEventListener("error", function () {
+        var span = document.createElement("span");
+        span.textContent = img.getAttribute("data-icon-fallback") || "";
+        img.replaceWith(span);
+      });
+    });
   }
 
   function removeCards(grid) {

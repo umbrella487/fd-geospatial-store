@@ -258,9 +258,14 @@
 
     var itemsHtml = summary.items.length
       ? summary.items.map(function (item) {
+          // Icon image path is stored site-root-relative ("imgs/..."); the drawer
+          // is only ever mounted inside /pages/*.html, so one level up.
+          var thumb = item.iconImage
+            ? '<img class="cart-thumb-img" src="../' + esc(item.iconImage) + '" alt="" data-icon-fallback="' + esc(item.icon) + '" />'
+            : esc(item.icon);
           return (
             '<div class="cart-row">' +
-              '<div class="cart-thumb ' + esc(item.banner) + '">' + esc(item.icon) + '</div>' +
+              '<div class="cart-thumb ' + esc(item.banner) + '">' + thumb + '</div>' +
               '<div class="cart-meta">' +
                 '<div class="cart-title">' + esc(item.name) + '</div>' +
                 '<div class="cart-type">' + (item.isDigital ? "Digital Solution" : "Physical Instrument") + ' &bull; Unit: ' + esc(fmt(item.price)) +
@@ -366,6 +371,13 @@
     bodyEl.querySelectorAll("[data-remove]").forEach(function (b) {
       b.addEventListener("click", function () {
         window.StoreCart.removeItem(b.getAttribute("data-remove"));
+      });
+    });
+    bodyEl.querySelectorAll(".cart-thumb-img[data-icon-fallback]").forEach(function (img) {
+      img.addEventListener("error", function () {
+        var span = document.createElement("span");
+        span.textContent = img.getAttribute("data-icon-fallback") || "";
+        img.replaceWith(span);
       });
     });
     bodyEl.querySelectorAll("[data-field]").forEach(function (inp) {

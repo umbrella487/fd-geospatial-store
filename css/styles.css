@@ -772,33 +772,8 @@ a {
   display: block;
 }
 
-/* Lightbox showing a screenshot image */
-.lightbox-stage-image {
-  height: auto;
-  max-height: 60vh;
-  padding: 0;
-  background: #0f172a;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-}
-.lightbox-img {
-  max-width: 100%;
-  max-height: 60vh;
-  display: block;
-  margin: 0 auto;
-}
-.lightbox-caption {
-  width: 100%;
-  padding: 12px 18px;
-  background: #0f172a;
-  color: #fff;
-  font-size: 13px;
-}
-.lightbox-caption span {
-  opacity: 0.8;
-}
-
+/* Lightbox showing a screenshot image. These overrides sit AFTER the base
+   .lightbox-stage rule so they win the cascade (same specificity, later wins). */
 .lightbox-modal {
   display: none;
   position: fixed;
@@ -817,7 +792,7 @@ a {
 .lightbox-content {
   background: #fff;
   border-radius: 12px;
-  max-width: 720px;
+  max-width: min(1180px, calc(100vw - 48px));
   width: 100%;
   overflow: hidden;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
@@ -832,12 +807,55 @@ a {
   justify-content: flex-end;
 }
 
+.lightbox-stage.lightbox-stage-image {
+  /* override the fixed text-tile height: size to the image, never clip it */
+  height: auto;
+  max-height: 78vh;
+  padding: 0;
+  background: #0f172a;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  overflow: hidden;
+}
+.lightbox-img {
+  max-width: 100%;
+  max-height: calc(78vh - 60px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto;
+}
+.lightbox-caption {
+  width: 100%;
+  padding: 12px 18px;
+  background: #0f172a;
+  color: #fff;
+  font-size: 13px;
+}
+.lightbox-caption span {
+  opacity: 0.8;
+}
+
 .lightbox-bar {
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding: 14px 20px;
   background: #fff;
+}
+
+@media (max-width: 640px) {
+  .lightbox-modal {
+    padding: 12px;
+  }
+  .lightbox-content {
+    max-width: calc(100vw - 24px);
+  }
+  .lightbox-img {
+    max-height: calc(70vh - 60px);
+  }
 }
 
 .rating-summary {
@@ -1023,7 +1041,9 @@ a {
 .checkout-section { margin-bottom: 22px; }
 .checkout-section h3 { font-size: 14px; text-transform: uppercase; letter-spacing: 0.04em; color: #374151; margin-bottom: 10px; }
 .cart-row { display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; padding: 10px 0; border-bottom: 1px solid #f3f4f6; }
-.cart-thumb { width: 44px; height: 44px; border-radius: 8px; display: grid; place-items: center; color: #fff; font-weight: 700; }
+.cart-thumb { width: 44px; height: 44px; border-radius: 8px; display: grid; place-items: center; color: #fff; font-weight: 700; overflow: hidden; }
+.cart-thumb:has(.cart-thumb-img) { background: #fff; padding: 4px; }
+.cart-thumb-img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .cart-title { font-weight: 600; font-size: 14px; }
 .cart-type { font-size: 12px; color: #6b7280; }
 .cart-actions { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
