@@ -2,8 +2,9 @@
 -- Split the "Tripods, Prisms & Range Poles" bundle (survey-accessories) into
 -- three individual equipment products, in place.
 --
--- Apply this to an existing database (no wipe). For a fresh start, run
--- schema_and_seed.sql instead — it already contains the split.
+-- NOTE: superseded by schema_and_seed.sql (fresh start, FD-#### product ids).
+-- This patch only applies to a database that still has the old slug ids.
+-- For a fresh start, run schema_and_seed.sql instead.
 -- ============================================================================
 begin;
 
