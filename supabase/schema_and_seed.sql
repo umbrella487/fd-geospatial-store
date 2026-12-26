@@ -13,6 +13,9 @@
 -- policy: edits happen from the dashboard or the service role only.
 --
 -- Product ids are FD-0001 .. FD-0015 (sequence, not product names).
+-- status is kept in sync with stock_qty by a trigger: stock_qty <= 0 forces
+-- out_of_stock, restocking out_of_stock flips back to in_stock. 'archived' and
+-- 'low_stock' are left alone.
 -- Naming (2026-12): the survey-hardware page was renamed Instruments ->
 -- Equipment. Hardware products use category 'equipment' (was 'instruments')
 -- and back_page 'equipment.html' / back_label 'Equipment'.
@@ -128,6 +131,34 @@ $$;
 create trigger products_touch_updated_at
   before update on public.products
   for each row execute function public.touch_updated_at();
+
+-- --- stock_qty -> status sync ----------------------------------------------
+-- Keeps product_status honest: stock_qty <= 0 always means out_of_stock, and
+-- restocking flips out_of_stock back to in_stock. 'archived' is a manual state
+-- and is never overridden; 'low_stock' is left alone when stock is positive.
+create or replace function public.sync_product_status()
+returns trigger
+language plpgsql
+as $$
+begin
+  if new.status = 'archived' then
+    return new;
+  end if;
+
+  if new.stock_qty is null or new.stock_qty <= 0 then
+    new.status := 'out_of_stock';
+  elsif new.status = 'out_of_stock' then
+    -- restocked (or an insert that claimed out_of_stock with stock on hand)
+    new.status := 'in_stock';
+  end if;
+
+  return new;
+end;
+$$;
+
+create trigger products_sync_status
+  before insert or update on public.products
+  for each row execute function public.sync_product_status();
 
 -- --- Row Level Security (public read, no client writes) --------------------
 alter table public.products            enable row level security;
@@ -526,5 +557,10 @@ insert into public.product_info (product_id, label, value, position) values
   ('FD-0015', 'Folded Dimensions', '138 × 81 × 58 mm (L×W×H)', 5),
   ('FD-0015', 'Publisher / Brand', 'DJI', 6),
   ('FD-0015', 'Supported Languages', 'English', 7);
+
+-- safety net: the products_sync_status trigger already ran on the inserts above,
+-- this repairs any row that skipped it (stock_qty <= 0 must be out_of_stock)
+update public.products set status = 'out_of_stock'
+where stock_qty <= 0 and status <> 'archived' and status <> 'out_of_stock';
 
 commit;
