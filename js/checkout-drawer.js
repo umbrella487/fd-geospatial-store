@@ -120,7 +120,7 @@
     }
     if (!c.phone.trim()) return "Please enter your telephone number.";
     if (summary.hasPhysical && !c.address.trim()) {
-      return "Delivery address is required for physical instruments.";
+      return "Delivery address is required for physical equipment.";
     }
     if ((state.paymentMethod === "mtn_momo" || state.paymentMethod === "telecel_cash") && !effectiveMomoNumber()) {
       return "Please enter the Mobile Money number to prompt.";
@@ -268,7 +268,7 @@
               '<div class="cart-thumb ' + esc(item.banner) + '">' + thumb + '</div>' +
               '<div class="cart-meta">' +
                 '<div class="cart-title">' + esc(item.name) + '</div>' +
-                '<div class="cart-type">' + (item.isDigital ? "Digital Solution" : "Physical Instrument") + ' &bull; Unit: ' + esc(fmt(item.price)) +
+                '<div class="cart-type">' + (item.isDigital ? "Digital Solution" : "Physical Equipment") + ' &bull; Unit: ' + esc(fmt(item.price)) +
                   (item.originalPrice ? ' <del>' + esc(fmt(item.originalPrice)) + '</del>' : '') +
                 '</div>' +
                 '<div class="cart-actions">' +

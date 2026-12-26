@@ -11,6 +11,10 @@
 -- The storefront (js/supabase-config.js) reads these tables with the anon
 -- (publishable) key, so every table has a public SELECT policy and no write
 -- policy: edits happen from the dashboard or the service role only.
+--
+-- Naming (2026-12): the survey-hardware page was renamed Instruments ->
+-- Equipment. Hardware products use category 'equipment' (was 'instruments')
+-- and back_page 'equipment.html' / back_label 'Equipment'.
 -- ============================================================================
 
 -- --- Fresh start: drop old catalog objects ---------------------------------
@@ -49,8 +53,8 @@ create table public.products (
 create table public.product_pages (
   product_id   text primary key references public.products(id) on delete cascade,
   banner       text not null default 'banner-blue',
-  back_page    text not null default 'instruments.html',
-  back_label   text not null default 'Instruments',
+  back_page    text not null default 'equipment.html',
+  back_label   text not null default 'Equipment',
   action_type  text not null default 'quote',      -- 'quote' | 'download' | 'buy'
   action_label text not null default 'Request Quote',
   action_url   text not null default ''
@@ -160,15 +164,17 @@ grant select on
 begin;
 
 -- products + product_pages
+--   categories: gis-tools | coordinates | algorithms (Solutions)
+--               equipment | handheld-gps | drones      (Equipment)
 insert into public.products (id, name, category, price, label, summary, status, stock_qty, tag, icon, icon_image, updated_at) values
   ('myPythonToolbox', 'myPythonToolbox', 'gis-tools', 0, 'Free', 'Custom Python geoprocessing toolbox designed for automating GIS and geospatial workflows.', 'in_stock', 999, 'Python Toolbox', 'PT', null, '2026-12-24T23:58:33.375137+00:00'),
   ('gpx-to-features-polygons', 'GPX-To-Features-Polygons-', 'gis-tools', 0, 'Free', 'Converts GPX track and waypoint files into structured polygon feature datasets for mapping and boundary analysis.', 'in_stock', 999, 'GIS Utility', 'GPX', null, '2026-12-24T23:58:33.375137+00:00'),
   ('geocoordtrans', 'GeoCoordTrans', 'coordinates', 0, 'Free', 'Geodetic coordinate transformation utility for converting spatial coordinates between reference systems.', 'in_stock', 999, 'Geodesy / Transform', 'GC', 'imgs/product-images/GeoCoordTrans/icon.png', '2026-12-24T23:58:33.375137+00:00'),
   ('coordinate-converter', 'Coordinate-Converter', 'coordinates', 0, 'Free', 'Lightweight coordinate converter for quick, accurate switching between common geographic and projected formats.', 'in_stock', 999, 'Survey Utility', 'CC', null, '2026-12-24T23:58:33.375137+00:00'),
   ('vectordataalgorithm', 'vectordataalgorithm', 'algorithms', 0, 'Free', 'Vector data algorithm repository focused on structured vector processing and computational geometry logic.', 'in_stock', 999, 'Algorithms', 'V', null, '2026-12-24T23:58:33.375137+00:00'),
-  ('leica-ts15', 'Leica Viva TS15 Total Station', 'instruments', null, 'Request Quote', 'Robotic total station engineered for high-precision boundary demarcation, topographic surveys, and construction layout.', 'in_stock', 5, 'Total Station', 'TS15', null, '2026-12-24T23:58:33.375137+00:00'),
-  ('leica-gs15', 'Leica Viva GS15 GNSS Receiver', 'instruments', null, 'Request Quote', 'Multi-frequency smart GNSS antenna for RTK surveying, geodetic control networks, and rapid field coordinate capture.', 'in_stock', 5, 'GNSS Receiver', 'GS15', null, '2026-12-24T23:58:33.375137+00:00'),
-  ('survey-accessories', 'Tripods, Prisms & Range Poles', 'instruments', null, 'Request Quote', 'Heavy-duty surveying tripods, optical prisms, tribrachs, and carbon-fiber range poles for daily field operations.', 'in_stock', 5, 'Field Accessories', 'ACC', null, '2026-12-24T23:58:33.375137+00:00'),
+  ('leica-ts15', 'Leica Viva TS15 Total Station', 'equipment', null, 'Request Quote', 'Robotic total station engineered for high-precision boundary demarcation, topographic surveys, and construction layout.', 'in_stock', 5, 'Total Station', 'TS15', null, '2026-12-24T23:58:33.375137+00:00'),
+  ('leica-gs15', 'Leica Viva GS15 GNSS Receiver', 'equipment', null, 'Request Quote', 'Multi-frequency smart GNSS antenna for RTK surveying, geodetic control networks, and rapid field coordinate capture.', 'in_stock', 5, 'GNSS Receiver', 'GS15', null, '2026-12-24T23:58:33.375137+00:00'),
+  ('survey-accessories', 'Tripods, Prisms & Range Poles', 'equipment', null, 'Request Quote', 'Heavy-duty surveying tripods, optical prisms, tribrachs, and carbon-fiber range poles for daily field operations.', 'in_stock', 5, 'Field Accessories', 'ACC', null, '2026-12-24T23:58:33.375137+00:00'),
   ('garmin-gpsmap-66i', 'Garmin GPSMAP 66i', 'handheld-gps', null, 'Request Quote', 'Rugged handheld with multi-band GNSS accuracy, inReach satellite connectivity, built-in compass, and barometric altimeter.', 'in_stock', 5, 'Handheld GPS', '66i', null, '2026-12-24T23:58:33.375137+00:00'),
   ('garmin-etrex-10', 'Garmin eTrex 10', 'handheld-gps', null, 'Request Quote', 'Easy-to-use, high-sensitivity GPS receiver with long battery life built for reliable field reconnaissance and outdoor navigation.', 'in_stock', 5, 'Handheld GPS', 'e10', null, '2026-12-24T23:58:33.375137+00:00'),
   ('garmin-gpsmap-86sc', 'Garmin GPSMAP 86SC', 'handheld-gps', null, 'Request Quote', 'Water-resistant multi-GNSS handheld featuring an 8MP camera with auto geo-tagging, preloaded topo maps, and routing.', 'in_stock', 5, 'Handheld GPS', '86SC', null, '2026-12-24T23:58:33.375137+00:00'),
@@ -181,14 +187,14 @@ insert into public.product_pages (product_id, banner, back_page, back_label, act
   ('geocoordtrans', 'banner-indigo', 'geospatial-solutions.html', 'Solutions', 'download', 'Download (Free)', 'https://github.com/umbrella487/GeoCoordTrans/archive/refs/heads/main.zip'),
   ('coordinate-converter', 'banner-amber', 'geospatial-solutions.html', 'Solutions', 'download', 'Download (Free)', 'https://github.com/umbrella487/Coordinate-Converter/archive/refs/heads/main.zip'),
   ('vectordataalgorithm', 'banner-green', 'geospatial-solutions.html', 'Solutions', 'download', 'Download (Free)', 'https://github.com/umbrella487/vectordataalgorithm/archive/refs/heads/main.zip'),
-  ('leica-ts15', 'banner-blue', 'instruments.html', 'Instruments', 'quote', 'Request Quote', 'contact.html?item=Leica%20Viva%20TS15%20Total%20Station'),
-  ('leica-gs15', 'banner-teal', 'instruments.html', 'Instruments', 'quote', 'Request Quote', 'contact.html?item=Leica%20Viva%20GS15%20GNSS%20Receiver'),
-  ('survey-accessories', 'banner-amber', 'instruments.html', 'Instruments', 'quote', 'Request Quote', 'contact.html?item=Tripods%2C%20Prisms%20%26%20Range%20Poles'),
-  ('garmin-gpsmap-66i', 'banner-green', 'instruments.html', 'Instruments', 'quote', 'Request Quote', 'contact.html?item=Garmin%20GPSMAP%2066i'),
-  ('garmin-etrex-10', 'banner-amber', 'instruments.html', 'Instruments', 'quote', 'Request Quote', 'contact.html?item=Garmin%20eTrex%2010'),
-  ('garmin-gpsmap-86sc', 'banner-teal', 'instruments.html', 'Instruments', 'quote', 'Request Quote', 'contact.html?item=Garmin%20GPSMAP%2086SC'),
-  ('garmin-gpsmap-86sci', 'banner-blue', 'instruments.html', 'Instruments', 'quote', 'Request Quote', 'contact.html?item=Garmin%20GPSMAP%2086SCi'),
-  ('dji-mini-se', 'banner-indigo', 'instruments.html', 'Instruments', 'quote', 'Request Quote', 'contact.html?item=DJI%20Mini%20SE');
+  ('leica-ts15', 'banner-blue', 'equipment.html', 'Equipment', 'quote', 'Request Quote', 'contact.html?item=Leica%20Viva%20TS15%20Total%20Station'),
+  ('leica-gs15', 'banner-teal', 'equipment.html', 'Equipment', 'quote', 'Request Quote', 'contact.html?item=Leica%20Viva%20GS15%20GNSS%20Receiver'),
+  ('survey-accessories', 'banner-amber', 'equipment.html', 'Equipment', 'quote', 'Request Quote', 'contact.html?item=Tripods%2C%20Prisms%20%26%20Range%20Poles'),
+  ('garmin-gpsmap-66i', 'banner-green', 'equipment.html', 'Equipment', 'quote', 'Request Quote', 'contact.html?item=Garmin%20GPSMAP%2066i'),
+  ('garmin-etrex-10', 'banner-amber', 'equipment.html', 'Equipment', 'quote', 'Request Quote', 'contact.html?item=Garmin%20eTrex%2010'),
+  ('garmin-gpsmap-86sc', 'banner-teal', 'equipment.html', 'Equipment', 'quote', 'Request Quote', 'contact.html?item=Garmin%20GPSMAP%2086SC'),
+  ('garmin-gpsmap-86sci', 'banner-blue', 'equipment.html', 'Equipment', 'quote', 'Request Quote', 'contact.html?item=Garmin%20GPSMAP%2086SCi'),
+  ('dji-mini-se', 'banner-indigo', 'equipment.html', 'Equipment', 'quote', 'Request Quote', 'contact.html?item=DJI%20Mini%20SE');
 
 -- product_specs
 insert into public.product_specs (product_id, name, value, position) values

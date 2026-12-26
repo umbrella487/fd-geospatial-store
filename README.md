@@ -1,10 +1,10 @@
 # FD Geospatial Store
 
-A clean, modular web storefront for geospatial software tools, survey instruments, handheld GPS receivers, and reconnaissance drones. Powered by a live **Supabase** catalog.
+A clean, modular web storefront for geospatial software tools, survey equipment, handheld GPS receivers, and reconnaissance drones. Powered by a live **Supabase** catalog.
 
 ## Features
 
-- **Live Supabase Catalog** — Fetches product details directly from Supabase (`public.products`) via REST API. There is no static fallback: if the catalog can't be loaded, each page shows an error message with a retry button.
+- **Live Supabase Catalog** — Fetches product details from the split catalog tables (`products`, `product_pages`, `product_specs`, `product_highlights`, `product_screenshots`, `product_ratings`, `product_reviews`, `product_info`) via REST API. There is no static fallback: if the catalog can't be loaded, each page shows an error message with a retry button.
 - **Short-lived Cache** — The last good response is kept in `sessionStorage` for a few minutes to avoid re-fetching on every page view (configurable via `cacheMinutes`).
 - **Maintenance Mode** — Set `maintenance: true` in `js/supabase-config.js` to redirect every page to `maintenance.html`.
 - **Inventory & Availability Badges** — Supports `in_stock`, `low_stock`, `out_of_stock`, and `archived` states with automatic **In Stock**, **Low Stock**, and **Out of Stock** badges and disabled checkout/quote buttons when unavailable.
@@ -24,7 +24,7 @@ A clean, modular web storefront for geospatial software tools, survey instrument
 │   └── supabase-config.js        # Supabase credentials, maintenance guard & catalog loader
 └── pages/
     ├── geospatial-solutions.html # Software & Python GIS tools
-    ├── instruments.html          # Survey hardware, Garmin GPS & drones
+    ├── equipment.html            # Survey equipment, Garmin GPS & drones
     ├── product.html              # Dynamic product detail view
     ├── about.html
     └── contact.html              # Quote & inquiry page

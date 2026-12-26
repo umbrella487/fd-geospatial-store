@@ -1,16 +1,18 @@
 (function () {
   "use strict";
 
-  var HARDWARE_CATEGORIES = ["instruments", "drones"];
+  // Hardware categories. "equipment" is the umbrella token the Equipment page
+  // and home pill filter on; "instruments" is still accepted for older rows.
+  var HARDWARE_CATEGORIES = ["equipment", "instruments", "drones"];
   var catalogById = {};
 
   function filterTokens(item, pills) {
     var tokens = [item.category];
     if (
       HARDWARE_CATEGORIES.indexOf(item.category) !== -1 &&
-      tokens.indexOf("instruments") === -1
+      tokens.indexOf("equipment") === -1
     ) {
-      tokens.push("instruments");
+      tokens.push("equipment");
     }
     if (HARDWARE_CATEGORIES.indexOf(item.category) !== -1 && pills) {
       var tag = (item.tag || "").toLowerCase();
@@ -121,7 +123,7 @@
       escapeHtml(item.name) +
       "</h3>" +
       '<div class="card-author">' +
-      (item.isDigital ? "Digital Solution" : "Survey Hardware") +
+      (item.isDigital ? "Digital Solution" : "Survey Equipment") +
       "</div>" +
       '<p class="card-desc">' +
       escapeHtml(item.summary) +

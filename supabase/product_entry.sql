@@ -1,12 +1,20 @@
 -- 1) Core + page row
+--   Equipment product: category 'equipment' (or 'handheld-gps' / 'drones'),
+--   page back_page 'equipment.html', back_label 'Equipment'.
 insert into public.products (id, name, category, price, label, summary, status, stock_qty, tag, icon, icon_image)
-values ('my-new-tool', 'My New Tool', 'gis-tools', 0, 'Free',
+values ('my-new-equipment', 'My New Equipment', 'equipment', null, 'Request Quote',
         'One-sentence description shown on the card and detail page.',
-        'in_stock', 999, 'GIS Utility', 'MNT', 'imgs/product-images/MyNewTool/icon.png');
+        'in_stock', 5, 'Total Station', 'MNE', 'imgs/product-images/MyNewEquipment/icon.png');
 
 insert into public.product_pages (product_id, banner, back_page, back_label, action_type, action_label, action_url)
-values ('my-new-tool', 'banner-teal', 'geospatial-solutions.html', 'Solutions',
-        'download', 'Download (Free)', 'https://github.com/.../archive/refs/heads/main.zip');
+values ('my-new-equipment', 'banner-blue', 'equipment.html', 'Equipment',
+        'quote', 'Request Quote', 'contact.html?item=My%20New%20Equipment');
+
+-- Digital solution example:
+-- insert into public.products (id, name, category, price, label, summary, status, stock_qty, tag, icon, icon_image)
+-- values ('my-new-tool', 'My New Tool', 'gis-tools', 0, 'Free', 'One-sentence description.', 'in_stock', 999, 'GIS Utility', 'MNT', 'imgs/product-images/MyNewTool/icon.png');
+-- insert into public.product_pages (product_id, banner, back_page, back_label, action_type, action_label, action_url)
+-- values ('my-new-tool', 'banner-teal', 'geospatial-solutions.html', 'Solutions', 'download', 'Download (Free)', 'https://github.com/.../archive/refs/heads/main.zip');
 
 -- 2) Specs (position = display order)
 insert into public.product_specs (product_id, name, value, position) values
