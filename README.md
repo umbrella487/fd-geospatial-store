@@ -11,6 +11,8 @@ A clean, modular web storefront for geospatial software tools, survey equipment,
 - **Filter & Search** — Category filter pills and live client-side search across product cards.
 - **Rich Product Detail Pages** — Dynamic `pages/product.html?id=...` pages with specifications, highlights, screenshot lightbox preview, ratings, and additional info.
 - **Direct Free Downloads** — Open-source geospatial Python tools link directly to downloadable GitHub ZIP archives.
+- **Cart & Checkout** — Add-to-cart drawer with Mobile Money (MTN, Telecel Cash) and bank card (Visa, Mastercard) payment options.
+- **Customer Account** — Browser-local profile (name, email, phone, delivery address, Mobile Money number) that pre-fills checkout, plus order history.
 
 ## Project Structure
 
@@ -19,15 +21,28 @@ A clean, modular web storefront for geospatial software tools, survey equipment,
 ├── maintenance.html              # Maintenance-mode landing page
 ├── css/
 │   └── styles.css                # Clean, minimalist store styling
+├── imgs/
+│   ├── store-logo.png            # Store logo / favicon
+│   ├── payment/                  # MTN MoMo, Telecel Cash, Visa, Mastercard logos
+│   └── product-images/           # Product icons and screenshots
 ├── js/
 │   ├── app.js                    # Listing cards, filters, search, comparison table
-│   └── supabase-config.js        # Supabase credentials, maintenance guard & catalog loader
-└── pages/
-    ├── geospatial-solutions.html # Software & Python GIS tools
-    ├── equipment.html            # Survey equipment, Garmin GPS & drones
-    ├── product.html              # Dynamic product detail view
-    ├── about.html
-    └── contact.html              # Quote & inquiry page
+│   ├── supabase-config.js        # Supabase credentials, maintenance guard & catalog loader
+│   ├── cart.js                   # Cart state & money formatting
+│   ├── checkout-drawer.js        # Cart & checkout drawer
+│   ├── account.js                # Customer profile & order history
+│   └── notify.js                 # Order saving & receipt email endpoint
+├── pages/
+│   ├── geospatial-solutions.html # Software & Python GIS tools
+│   ├── equipment.html            # Survey equipment, Garmin GPS & drones
+│   ├── product.html              # Dynamic product detail view
+│   ├── account.html              # Customer profile & order history
+│   ├── about.html
+│   └── contact.html              # Quote & inquiry page
+└── supabase/
+    ├── schema_and_seed.sql       # Catalog schema, RLS policies & seed
+    ├── product_entry.sql         # Template for adding a product
+    └── functions/send-receipt/   # Optional receipt email Edge Function
 ```
 
 ## Catalog data

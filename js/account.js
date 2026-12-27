@@ -76,12 +76,6 @@
     return !!(p.fullName && p.email);
   }
 
-  function displayName() {
-    var p = readProfile();
-    var first = String(p.fullName || "").trim().split(/\s+/)[0];
-    return first || p.email || "";
-  }
-
   function initials() {
     var p = readProfile();
     var parts = String(p.fullName || "").trim().split(/\s+/).filter(Boolean);
@@ -150,10 +144,12 @@
     function paint() {
       if (hasAccount()) {
         btn.classList.add("signed-in");
+        var p = readProfile();
+        var first = String(p.fullName || "").trim().split(/\s+/)[0] || p.email || "";
         btn.innerHTML =
           '<span class="account-avatar" aria-hidden="true">' + escapeHtml(initials()) + '</span>' +
-          '<span class="account-btn-label">' + escapeHtml(displayName()) + '</span>';
-        btn.title = "Account — " + readProfile().email;
+          '<span class="account-btn-label">' + escapeHtml(first) + '</span>';
+        btn.title = "Account — " + p.email;
       } else {
         btn.classList.remove("signed-in");
         btn.innerHTML =
@@ -194,15 +190,11 @@
 
   window.StoreAccount = {
     getProfile: readProfile,
-    saveProfile: writeProfile,
     updateProfile: updateProfile,
     signIn: signIn,
     signOut: signOut,
     hasAccount: hasAccount,
-    displayName: displayName,
     initials: initials,
-    validateRequired: validateRequired,
-    validEmail: validEmail,
     getOrders: getOrders,
     subscribe: subscribe,
   };

@@ -519,6 +519,5 @@
 
   window.CheckoutDrawer = {
     open: open,
-    close: close,
   };
 })();

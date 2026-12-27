@@ -66,7 +66,6 @@ function normalizeProduct(r) {
     isDigital,
     downloadUrl: r.download_url || (r.action && r.action.url) || "",
     currency: r.currency || "GHS",
-    Label: r.Label !== undefined ? r.Label : r.label,
     summary: r.summary,
     status: r.status || "in_stock",
     stock_qty: r.stock_qty ?? 1,
@@ -107,8 +106,7 @@ function writeCache(rows) {
 }
 
 // --- Supabase fetch with timeout -------------------------------------------
-// The product data is split across 8 tables (ERD: guide/fd_store_product_tables_erd.html,
-// schema + seed: supabase/schema_and_seed.sql):
+// The product data is split across 8 tables (schema + seed: supabase/schema_and_seed.sql):
 //   products, product_pages, product_specs, product_highlights,
 //   product_screenshots, product_ratings, product_reviews, product_info
 // This fetches them in parallel and assembles the flat shape the UI expects.

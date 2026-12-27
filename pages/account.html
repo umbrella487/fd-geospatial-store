@@ -85,12 +85,6 @@
             .replace(/"/g, "&quot;");
         }
 
-        function fmt(amount, currency) {
-          if (window.StoreCart && window.StoreCart.formatMoney)
-            return window.StoreCart.formatMoney(amount, currency);
-          return "GHS " + Number(amount || 0).toFixed(2);
-        }
-
         function paymentMark(method) {
           var p = PAYMENT_LOGOS[method];
           if (!p) return esc(method || "—");

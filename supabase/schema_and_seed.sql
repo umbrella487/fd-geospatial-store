@@ -4,7 +4,7 @@
 -- Run this whole file once in the Supabase SQL editor. It drops and recreates
 -- the catalog tables, so any existing product rows are replaced.
 --
--- Tables (see guide/fd_store_product_tables_erd.html):
+-- Tables:
 --   products, product_pages, product_specs, product_highlights,
 --   product_screenshots, product_ratings, product_reviews, product_info
 --
