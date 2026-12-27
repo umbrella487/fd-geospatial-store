@@ -93,9 +93,17 @@
           (data &&
             (data.msg || data.error_description || data.message || data.error)) ||
           "HTTP " + res.status;
+        var code = data && (data.error_code || data.code);
+        // Supabase's raw rate-limit wording ("email rate limit exceeded") means
+        // nothing to a customer, so say what happened and what to do.
+        if (code === "over_email_send_rate_limit" || /email rate limit/i.test(String(msg))) {
+          msg = "We can't send any more emails right now. Please wait about an hour and try again, or contact us and we'll help you get set up.";
+        } else if (res.status === 429 || code === "over_request_rate_limit") {
+          msg = "Too many attempts. Please wait a minute and try again.";
+        }
         var err = new Error(String(msg));
         err.status = res.status;
-        err.code = data && (data.error_code || data.code);
+        err.code = code;
         throw err;
       }
       return data;
