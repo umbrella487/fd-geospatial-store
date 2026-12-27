@@ -655,30 +655,59 @@
         }
 
         // --------------------------------------------------------------- boot
+        // Renders the sign-in screen straight away (so the page is never stuck on
+        // "Loading your account…"), then swaps to the account view when the
+        // stored session/profile finishes loading.
         async function start() {
-          if (A) {
-            try { await A.ready; } catch (_) {}
-            var recovered = await A.completeRecovery();
-            if (recovered) {
-              root.innerHTML = '<div class="page-card"><p style="color:var(--text-secondary);">Set a new password for your account.</p></div>';
-            }
+          var settled = false;
+          function show() {
             if (A.needsMfa()) {
-              // A stored session that still needs its second factor.
               enterMfa();
               return;
             }
-            if (A.hasAccount()) await A.loadOrders();
+            render();
           }
-          render();
+
+          render(); // never wait for the network before painting
+
+          if (!A) return;
+          // If the stored session cannot be verified within 10s, treat it as
+          // signed out rather than leaving the visitor on a loading screen.
+          var timedOut = false;
+          await Promise.race([
+            A.ready.catch(function () {}),
+            new Promise(function (resolve) {
+              setTimeout(function () { timedOut = true; resolve(); }, 10000);
+            }),
+          ]);
+          settled = true;
+
+          try {
+            var recovered = await A.completeRecovery();
+            if (recovered) {
+              root.innerHTML = '<div class="page-card"><p style="color:var(--text-secondary);">Set a new password for your account.</p></div>';
+              return;
+            }
+          } catch (_) {}
+
+          if (!timedOut && A.hasAccount()) {
+            try { await A.loadOrders(); } catch (_) {}
+          }
+          if (settled) show();
         }
 
         if (window.StoreAccount) {
           if (window.StoreAccount.subscribe) {
             window.StoreAccount.subscribe(function () {
-              // Only re-render on state changes once the page is interactive.
-              if (!document.getElementById("authForm") && !document.getElementById("profileForm") && !document.getElementById("mfaForm") && !document.getElementById("verifyForm")) {
-                render();
+              // Only re-render on state changes once the page is interactive and
+              // the user is not mid-way through a form (typing, MFA code, verify).
+              var busyForm = document.getElementById("mfaForm") || document.getElementById("verifyForm");
+              if (busyForm) return;
+              if (document.getElementById("profileForm")) {
+                // Signed-in view already shown.
+                return;
               }
+              if (window.StoreAccount.hasAccount()) render();
             });
           }
           start();

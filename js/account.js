@@ -31,6 +31,7 @@
     aal: null, // { currentLevel, nextLevel, ... }
     orders: null, // array once loaded
     loaded: false,
+    verified: false, // true once Supabase has accepted the session (/user answered)
   };
 
   function emptyProfile() {
@@ -70,29 +71,37 @@
     if (!c.url || !c.key)
       throw new Error("Auth is not configured (missing Supabase url/key).");
     opts = opts || {};
-    var res = await fetch(c.url + "/auth/v1" + path, {
-      method: opts.method || "GET",
-      headers: authHeaders(opts.headers),
-      body: opts.body ? JSON.stringify(opts.body) : undefined,
-    });
-    var text = await res.text();
-    var data = null;
+    // Never let a hung request freeze the page: abort after 15s.
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, 15000);
     try {
-      data = text ? JSON.parse(text) : null;
-    } catch (_) {
-      data = null;
+      var res = await fetch(c.url + "/auth/v1" + path, {
+        method: opts.method || "GET",
+        headers: authHeaders(opts.headers),
+        body: opts.body ? JSON.stringify(opts.body) : undefined,
+        signal: controller.signal,
+      });
+      var text = await res.text();
+      var data = null;
+      try {
+        data = text ? JSON.parse(text) : null;
+      } catch (_) {
+        data = null;
+      }
+      if (!res.ok) {
+        var msg =
+          (data &&
+            (data.msg || data.error_description || data.message || data.error)) ||
+          "HTTP " + res.status;
+        var err = new Error(String(msg));
+        err.status = res.status;
+        err.code = data && (data.error_code || data.code);
+        throw err;
+      }
+      return data;
+    } finally {
+      clearTimeout(timer);
     }
-    if (!res.ok) {
-      var msg =
-        (data &&
-          (data.msg || data.error_description || data.message || data.error)) ||
-        "HTTP " + res.status;
-      var err = new Error(String(msg));
-      err.status = res.status;
-      err.code = data && (data.error_code || data.code);
-      throw err;
-    }
-    return data;
   }
 
   // --- Session persistence ------------------------------------------------------
@@ -116,7 +125,10 @@
     state.session = session && session.access_token ? session : null;
     state.user =
       state.session && state.session.user ? state.session.user : null;
-    if (!state.user) state.profile = emptyProfile();
+    if (!state.user) {
+      state.profile = emptyProfile();
+      state.verified = false;
+    }
   }
 
   function sessionFrom(data) {
@@ -382,6 +394,7 @@
         if (state.session && user) {
           state.session.user = user;
           state.user = user;
+          state.verified = true;
           try {
             localStorage.setItem(
               "fd_store_session_v1",
@@ -392,6 +405,9 @@
         return user;
       })
       .catch(function () {
+        // The stored session was rejected (expired / signed out elsewhere):
+        // drop it so the visitor sees the sign-in form, not a ghost account.
+        state.verified = false;
         return null;
       });
   }
@@ -498,6 +514,7 @@
     writeSession(null);
     state.profile = emptyProfile();
     state.orders = null;
+    state.verified = false;
     emit();
   }
 
@@ -601,6 +618,7 @@
     });
     try {
       await refreshUser();
+      if (!state.verified) return false;
       try {
         history.replaceState(null, "", window.location.pathname);
       } catch (_) {}
@@ -1026,7 +1044,7 @@
 
   // Signed in AND past any second factor.
   function hasAccount() {
-    return hasSession() && !needsMfa();
+    return hasSession() && state.verified && !needsMfa();
   }
 
   function getProfile() {
@@ -1169,7 +1187,9 @@
       }
     }
     await refreshUser();
-    if (!state.user) {
+    if (!state.user || !state.verified) {
+      // Stored session was rejected: forget it so the sign-in form shows.
+      writeSession(null);
       state.loaded = true;
       emit();
       return;
