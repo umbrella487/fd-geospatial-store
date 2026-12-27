@@ -9,8 +9,6 @@
     // When paying by Mobile Money, reuse the telephone number by default
     // instead of making the customer type it a second time.
     momoSameAsPhone: true,
-    // For guests: offer to save their checkout details as an account.
-    saveToAccount: true,
     // Email of the account whose profile was last copied into `customer`.
     profileSyncedEmail: "",
     customer: {
@@ -44,7 +42,9 @@
   }
 
   // Copy the signed-in account's profile into the checkout form the first time
-  // the drawer opens for that account, so the customer never re-types it.
+  // the drawer opens for that account, so the customer never re-types it. The
+  // profile arrives asynchronously from Supabase, so the drawer also re-syncs
+  // when the account module notifies that the profile/session changed.
   function syncFromAccount() {
     if (!window.StoreAccount || !window.StoreAccount.hasAccount()) return;
     var p = window.StoreAccount.getProfile();
@@ -93,6 +93,16 @@
     if (window.StoreCart) {
       window.StoreCart.subscribe(function () {
         if (state.open) render();
+      });
+    }
+
+    // The account session/profile loads after the first paint; when it arrives
+    // (or the user signs in / out) refresh the drawer's account banner + prefill.
+    if (window.StoreAccount && window.StoreAccount.subscribe) {
+      window.StoreAccount.subscribe(function () {
+        if (!state.open) return;
+        syncFromAccount();
+        render();
       });
     }
   }
@@ -195,30 +205,23 @@
       };
       if (window.StoreNotify) window.StoreNotify.saveOrder(order);
 
-      // Persist the checkout details to the account (or create one for a guest
-      // who left "Save these details" ticked) so the next order is pre-filled.
+      // Persist the checkout details to the signed-in account (RLS: the user's
+      // session token authorises the write) and record the order so it shows
+      // in the account's order history.
       var savedToAccount = false;
-      if (window.StoreAccount) {
-        if (window.StoreAccount.hasAccount()) {
-          window.StoreAccount.updateProfile({
-            fullName: state.customer.fullName.trim(),
-            email: email,
-            phone: state.customer.phone.trim(),
-            address: state.customer.address.trim(),
-            momoNumber: state.customer.momoNumber.trim(),
-            momoSameAsPhone: state.momoSameAsPhone,
-          });
-          savedToAccount = true;
-        } else if (state.saveToAccount) {
-          savedToAccount = window.StoreAccount.signIn({
-            fullName: state.customer.fullName.trim(),
-            email: email,
-            phone: state.customer.phone.trim(),
-            address: state.customer.address.trim(),
-            momoNumber: state.customer.momoNumber.trim(),
-            momoSameAsPhone: state.momoSameAsPhone,
-          }).ok;
-        }
+      if (window.StoreAccount && window.StoreAccount.hasAccount()) {
+        var profileRes = await window.StoreAccount.saveProfile({
+          fullName: state.customer.fullName.trim(),
+          email: email,
+          phone: state.customer.phone.trim(),
+          address: state.customer.address.trim(),
+          momoNumber: state.customer.momoNumber.trim(),
+          momoSameAsPhone: state.momoSameAsPhone,
+        });
+        savedToAccount = !!(profileRes && profileRes.ok);
+        await window.StoreAccount.saveOrder(
+          Object.assign({}, order, { total: summary.grandTotal, currency: summary.currency })
+        );
       }
 
       // Email delivery is only real when a mail endpoint is configured.
@@ -404,13 +407,6 @@
         '<div class="form-group"><label>Telephone Number *</label><input type="tel" class="form-control" data-field="phone" value="' + esc(c.phone) + '" placeholder="+233 24 000 0000" required /></div>' +
         '<div class="form-group"><label>' + esc(shippingLabel) + '</label><input type="text" class="form-control" data-field="address" value="' + esc(c.address) + '" placeholder="Street, suburb, city" ' + shippingReq + ' /></div>' +
         '<div class="form-group"><label>Additional Notes (optional)</label><textarea rows="2" class="form-control" data-field="notes" placeholder="Site access, calibration notes...">' + esc(c.notes) + '</textarea></div>' +
-        (window.StoreAccount && !signedIn
-          ? '<label class="switch checkout-save-profile" for="saveToAccountSwitch">' +
-              '<input type="checkbox" id="saveToAccountSwitch" data-save-account ' + (state.saveToAccount ? "checked" : "") + ' />' +
-              '<span class="switch-track" aria-hidden="true"></span>' +
-              '<span class="switch-label">Save these details to my account for faster checkout</span>' +
-            '</label>'
-          : '') +
       '</section>' +
       '<section class="checkout-section">' +
         '<h3>C. Payment Options</h3>' +
@@ -494,12 +490,6 @@
       sameSwitch.addEventListener("change", function () {
         state.momoSameAsPhone = sameSwitch.checked;
         render();
-      });
-    }
-    var saveSwitch = bodyEl.querySelector("[data-save-account]");
-    if (saveSwitch) {
-      saveSwitch.addEventListener("change", function () {
-        state.saveToAccount = saveSwitch.checked;
       });
     }
     bodyEl.querySelectorAll("[data-pay]").forEach(function (btn) {

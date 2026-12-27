@@ -61,230 +61,567 @@
         "use strict";
 
         var root = document.getElementById("accountContent");
+        var A = window.StoreAccount;
         var PAYMENT_LOGOS = {
-          mtn_momo: {
-            src: "../imgs/payment/mtn-momo.svg",
-            label: "MTN Mobile Money",
-          },
-          telecel_cash: {
-            src: "../imgs/payment/telecel-cash.svg",
-            label: "Telecel Cash",
-          },
+          mtn_momo: { src: "../imgs/payment/mtn-momo.svg", label: "MTN Mobile Money" },
+          telecel_cash: { src: "../imgs/payment/telecel-cash.svg", label: "Telecel Cash" },
           visa: { src: "../imgs/payment/visa.svg", label: "Visa" },
-          mastercard: {
-            src: "../imgs/payment/mastercard.svg",
-            label: "Mastercard",
-          },
+          mastercard: { src: "../imgs/payment/mastercard.svg", label: "Mastercard" },
+        };
+
+        // Transient UI state (not persisted).
+        var ui = {
+          mode: "signin",        // "signin" | "signup" | "verify" | "recover"
+          pendingEmail: "",      // awaiting email-code confirmation
+          pendingMfa: null,      // { totp: factor|null, passkeys: [] } awaiting 2nd factor
+          totpEnroll: null,      // { id, qrCode, secret } while setting up 2FA
         };
 
         function esc(v) {
           return String(v == null ? "" : v)
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;");
+            .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
         }
 
         function paymentMark(method) {
           var p = PAYMENT_LOGOS[method];
           if (!p) return esc(method || "—");
           return (
-            '<span class="pay-method"><img src="' +
-            esc(p.src) +
-            '" alt="' +
-            esc(p.label) +
-            '" class="pay-method-logo" />' +
-            esc(p.label) +
-            "</span>"
+            '<span class="pay-method"><img src="' + esc(p.src) + '" alt="' + esc(p.label) +
+            '" class="pay-method-logo" />' + esc(p.label) + "</span>"
           );
         }
 
-        function memberSince() {
-          var o = window.StoreAccount.getOrders();
-          return o.length ? o[o.length - 1].date : null;
+        function setFb(id, text, ok) {
+          var el = document.getElementById(id);
+          if (!el) return;
+          el.textContent = text || "";
+          el.className = "account-feedback " + (text ? (ok ? "is-success" : "is-error") : "");
         }
 
-        // ---------------------------------------------------------------- signed in
+        function setBusy(btn, busy, busyLabel) {
+          if (!btn) return;
+          if (busy) {
+            btn.dataset.label = btn.textContent;
+            btn.textContent = busyLabel || "Please wait…";
+            btn.disabled = true;
+          } else {
+            btn.textContent = btn.dataset.label || btn.textContent;
+            btn.disabled = false;
+          }
+        }
+
+        // ------------------------------------------------------------ auth screens
+        function renderSignIn() {
+          var isSignup = ui.mode === "signup";
+          var isRecover = ui.mode === "recover";
+          root.innerHTML =
+            '<div class="account-grid account-grid-guest">' +
+              '<section class="page-card account-card">' +
+                '<div class="account-card-head">' +
+                  "<h1 style=\"margin-bottom:6px;\">" + (isRecover ? "Reset your password" : isSignup ? "Create your account" : "Sign in to your account") + "</h1>" +
+                  "<p>" + (isRecover
+                    ? "Enter your email and we will send you a link to choose a new password."
+                    : "Save your contact and delivery details once. At checkout your info is filled in — and your order history stays in one place.") + "</p>" +
+                "</div>" +
+                '<form id="authForm" novalidate>' +
+                  (isSignup
+                    ? '<div class="form-group"><label for="authName">Full Name *</label>' +
+                      '<input type="text" id="authName" class="form-control" placeholder="Kwame Mensah" autocomplete="name" maxlength="120" /></div>' +
+                      '<div class="form-group"><label for="authPhone">Telephone Number *</label>' +
+                      '<input type="tel" id="authPhone" class="form-control" placeholder="+233 24 000 0000" autocomplete="tel" maxlength="40" /></div>'
+                    : "") +
+                  '<div class="form-group"><label for="authEmail">Email Address *</label>' +
+                  '<input type="email" id="authEmail" class="form-control" placeholder="kwame@example.com" autocomplete="email" maxlength="200" /></div>' +
+                  (isRecover
+                    ? ""
+                    : '<div class="form-group"><label for="authPassword">Password * <span style="font-weight:400;color:var(--text-muted);">(min. 8 characters)</span></label>' +
+                      '<input type="password" id="authPassword" class="form-control" placeholder="••••••••" autocomplete="' + (isSignup ? "new-password" : "current-password") + '" maxlength="200" /></div>' +
+                      (isSignup
+                        ? '<div class="form-group"><label for="authAddress">Delivery Address <span style="font-weight:400;color:var(--text-muted);">(for physical equipment)</span></label>' +
+                          '<input type="text" id="authAddress" class="form-control" placeholder="Street, suburb, city" autocomplete="street-address" maxlength="300" /></div>'
+                        : "")) +
+                  '<div class="account-form-actions">' +
+                    '<button type="submit" id="authSubmit" class="btn btn-primary">' + (isRecover ? "Send reset link" : isSignup ? "Create account" : "Sign in") + "</button>" +
+                    (isSignup ? "" : '<button type="button" id="passkeyBtn" class="btn btn-secondary">Sign in with a passkey</button>') +
+                    '<span id="authFeedback" class="account-feedback" role="status" aria-live="polite"></span>' +
+                  "</div>" +
+                "</form>" +
+                '<div class="account-auth-links">' +
+                  (isRecover
+                    ? '<button type="button" class="link-btn" data-mode="signin">Back to sign in</button>'
+                    : isSignup
+                      ? '<span>Already have an account?</span> <button type="button" class="link-btn" data-mode="signin">Sign in</button>'
+                      : '<span>New here?</span> <button type="button" class="link-btn" data-mode="signup">Create account</button>' +
+                        '<span class="dot">·</span><button type="button" class="link-btn" data-mode="recover">Forgot password?</button>') +
+                "</div>" +
+                '<p class="account-privacy">Passwords are checked by Supabase Auth and never stored by this site. Your profile is stored in your account and synced to this device only while you are signed in.</p>' +
+                '<p style="margin-top:16px;"><a href="../index.html" style="color:var(--accent-blue);font-weight:600;">&larr; Back to the store</a></p>' +
+              "</section>" +
+              renderAside() +
+            "</div>";
+
+          root.querySelectorAll("[data-mode]").forEach(function (b) {
+            b.addEventListener("click", function () { ui.mode = b.getAttribute("data-mode"); ui.pendingEmail = ""; render(); });
+          });
+
+          var form = document.getElementById("authForm");
+          form.addEventListener("submit", async function (e) {
+            e.preventDefault();
+            var btn = document.getElementById("authSubmit");
+            var email = document.getElementById("authEmail").value;
+            setBusy(btn, true);
+            setFb("authFeedback", "");
+            var res;
+            if (isRecover) {
+              res = await A.resetPassword(email);
+              setBusy(btn, false);
+              if (res.ok) setFb("authFeedback", "If that email has an account, a reset link is on its way.", true);
+              else setFb("authFeedback", res.error, false);
+              return;
+            }
+            var password = document.getElementById("authPassword").value;
+            if (isSignup) {
+              res = await A.signUp({
+                password: password,
+                profile: {
+                  fullName: document.getElementById("authName").value,
+                  phone: document.getElementById("authPhone").value,
+                  email: email,
+                  address: document.getElementById("authAddress").value,
+                },
+              });
+            } else {
+              res = await A.signIn({ email: email, password: password });
+            }
+            setBusy(btn, false);
+            if (!res.ok) { setFb("authFeedback", res.error, false); return; }
+            if (res.needsConfirm) {
+              ui.pendingEmail = res.email || email;
+              ui.mode = "verify";
+              render();
+              return;
+            }
+            if (res.needsMfa) { enterMfa(); return; }
+            ui.mode = "signin";
+            render();
+          });
+
+          var passkeyBtn = document.getElementById("passkeyBtn");
+          if (passkeyBtn) {
+            passkeyBtn.addEventListener("click", async function () {
+              setBusy(passkeyBtn, true, "Waiting for your passkey…");
+              var res = await A.signInWithPasskey({ email: document.getElementById("authEmail").value });
+              setBusy(passkeyBtn, false);
+              if (!res.ok) { setFb("authFeedback", res.error, false); return; }
+              if (res.needsMfa) { enterMfa(); return; }
+              render();
+            });
+          }
+        }
+
+        function renderVerify() {
+          root.innerHTML =
+            '<div class="account-grid account-grid-guest">' +
+              '<section class="page-card account-card">' +
+                '<div class="account-card-head">' +
+                  "<h1 style=\"margin-bottom:6px;\">Check your email</h1>" +
+                  "<p>We sent a confirmation code to <strong>" + esc(ui.pendingEmail) + "</strong>. Enter it below to finish creating your account.</p>" +
+                "</div>" +
+                '<form id="verifyForm" novalidate>' +
+                  '<div class="form-group"><label for="verifyCode">Confirmation code *</label>' +
+                  '<input type="text" id="verifyCode" class="form-control" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" maxlength="10" /></div>' +
+                  '<div class="account-form-actions">' +
+                    '<button type="submit" id="verifySubmit" class="btn btn-primary">Confirm email</button>' +
+                    '<button type="button" id="resendBtn" class="btn btn-secondary">Resend code</button>' +
+                    '<span id="verifyFeedback" class="account-feedback" role="status" aria-live="polite"></span>' +
+                  "</div>" +
+                "</form>" +
+                '<div class="account-auth-links"><button type="button" class="link-btn" data-mode="signin">Back to sign in</button></div>' +
+              "</section>" +
+              renderAside() +
+            "</div>";
+
+          root.querySelectorAll("[data-mode]").forEach(function (b) {
+            b.addEventListener("click", function () { ui.mode = "signin"; ui.pendingEmail = ""; render(); });
+          });
+          document.getElementById("verifyForm").addEventListener("submit", async function (e) {
+            e.preventDefault();
+            var btn = document.getElementById("verifySubmit");
+            setBusy(btn, true);
+            var res = await A.verifyOtp({ email: ui.pendingEmail, token: document.getElementById("verifyCode").value });
+            setBusy(btn, false);
+            if (!res.ok) { setFb("verifyFeedback", res.error, false); return; }
+            ui.mode = "signin";
+            ui.pendingEmail = "";
+            if (A.needsMfa()) { enterMfa(); return; }
+            render();
+          });
+          document.getElementById("resendBtn").addEventListener("click", async function (e) {
+            var b = e.currentTarget;
+            setBusy(b, true, "Sending…");
+            var res = await A.resendOtp(ui.pendingEmail);
+            setBusy(b, false);
+            setFb("verifyFeedback", res.ok ? "Code resent. Check your inbox." : res.error, res.ok);
+          });
+        }
+
+        // Second-factor step after a password sign-in: TOTP code or a passkey.
+        function enterMfa() {
+          var st = A.getAuthState();
+          ui.pendingMfa = { totp: st.totp[0] || null, passkeys: st.passkeys || [] };
+          ui.mode = "mfa";
+          render();
+        }
+
+        function renderMfa() {
+          var m = ui.pendingMfa || { totp: null, passkeys: [] };
+          root.innerHTML =
+            '<div class="account-grid account-grid-guest">' +
+              '<section class="page-card account-card">' +
+                '<div class="account-card-head">' +
+                  "<h1 style=\"margin-bottom:6px;\">Two-factor verification</h1>" +
+                  "<p>Your account has extra security. Confirm it is you to finish signing in.</p>" +
+                "</div>" +
+                (m.totp
+                  ? '<form id="mfaForm" novalidate>' +
+                      '<div class="form-group"><label for="mfaCode">6-digit code from your authenticator app *</label>' +
+                      '<input type="text" id="mfaCode" class="form-control" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" maxlength="10" /></div>' +
+                      '<div class="account-form-actions">' +
+                        '<button type="submit" id="mfaSubmit" class="btn btn-primary">Verify code</button>' +
+                        '<span id="mfaFeedback" class="account-feedback" role="status" aria-live="polite"></span>' +
+                      "</div>" +
+                    "</form>"
+                  : "") +
+                (m.passkeys.length
+                  ? '<div style="margin-top:' + (m.totp ? "18px" : "0") + ';">' +
+                      (m.totp ? '<p style="font-size:13px;color:var(--text-muted);margin-bottom:8px;">…or use a passkey:</p>' : "") +
+                      '<button type="button" id="mfaPasskeyBtn" class="btn btn-secondary">Use a passkey</button>' +
+                    "</div>"
+                  : "") +
+                '<div class="account-auth-links"><button type="button" id="mfaCancelBtn" class="link-btn">Cancel and sign out</button></div>' +
+              "</section>" +
+              renderAside() +
+            "</div>";
+
+          var mfaForm = document.getElementById("mfaForm");
+          if (mfaForm) {
+            mfaForm.addEventListener("submit", async function (e) {
+              e.preventDefault();
+              var btn = document.getElementById("mfaSubmit");
+              setBusy(btn, true);
+              var res = await A.verifyTotpSignIn(m.totp.id, document.getElementById("mfaCode").value);
+              setBusy(btn, false);
+              if (!res.ok) { setFb("mfaFeedback", res.error, false); return; }
+              ui.pendingMfa = null;
+              ui.mode = "signin";
+              render();
+            });
+          }
+          var pkBtn = document.getElementById("mfaPasskeyBtn");
+          if (pkBtn) {
+            pkBtn.addEventListener("click", async function () {
+              setBusy(pkBtn, true, "Waiting for your passkey…");
+              var res = await A.signInWithPasskey();
+              setBusy(pkBtn, false);
+              if (!res.ok) { setFb("mfaFeedback", res.error, false); return; }
+              ui.pendingMfa = null;
+              ui.mode = "signin";
+              render();
+            });
+          }
+          document.getElementById("mfaCancelBtn").addEventListener("click", async function () {
+            await A.signOut();
+            ui.pendingMfa = null;
+            ui.mode = "signin";
+            render();
+          });
+        }
+
+        function renderAside() {
+          return (
+            '<aside class="account-side">' +
+              '<section class="page-card account-card">' +
+                '<div class="account-card-head"><h2>Why create an account?</h2></div>' +
+                '<ul class="account-benefits">' +
+                  "<li><strong>Faster checkout</strong> — name, email, phone and delivery address are filled in automatically.</li>" +
+                  "<li><strong>Order history</strong> — receipts and digital download links stay in one place.</li>" +
+                  "<li><strong>Protected sign-in</strong> — password, passkey and authenticator-app two-factor.</li>" +
+                "</ul>" +
+              "</section>" +
+              '<section class="page-card account-card">' +
+                '<div class="account-card-head"><h2>Accepted payments</h2></div>' +
+                renderPaymentLogos() +
+              "</section>" +
+            "</aside>"
+          );
+        }
+
+        // --------------------------------------------------------------- signed in
         function renderProfile() {
-          var a = window.StoreAccount;
-          var p = a.getProfile();
-          var orders = a.getOrders();
-          var since = memberSince();
+          var p = A.getProfile();
+          var orders = A.getOrders();
+          var st = A.getAuthState();
+          var since = orders.length ? orders[orders.length - 1].date : null;
 
           root.innerHTML =
             '<div class="account-hero page-card">' +
-            '<div class="account-hero-main">' +
-            '<div class="account-avatar account-avatar-lg" aria-hidden="true">' +
-            esc(a.initials()) +
-            "</div>" +
-            "<div>" +
-            '<h1 style="margin-bottom:2px;">' +
-            esc(p.fullName || "My Account") +
-            "</h1>" +
-            '<p style="color:var(--text-secondary);margin:0;">' +
-            esc(p.email) +
-            "</p>" +
-            (since
-              ? '<p style="color:var(--text-muted);margin:4px 0 0;font-size:13px;">Customer since ' +
-                esc(since) +
-                "</p>"
-              : "") +
-            "</div>" +
-            "</div>" +
-            '<div class="account-hero-actions">' +
-            '<button type="button" id="accountSignOutBtn" class="btn btn-secondary">Sign out</button>' +
-            "</div>" +
+              '<div class="account-hero-main">' +
+                '<div class="account-avatar account-avatar-lg" aria-hidden="true">' + esc(A.initials()) + "</div>" +
+                "<div>" +
+                  '<h1 style="margin-bottom:2px;">' + esc(p.fullName || st.email || "My Account") + "</h1>" +
+                  '<p style="color:var(--text-secondary);margin:0;">' + esc(st.email) + "</p>" +
+                  (since ? '<p style="color:var(--text-muted);margin:4px 0 0;font-size:13px;">Customer since ' + esc(since) + "</p>" : "") +
+                "</div>" +
+              "</div>" +
+              '<div class="account-hero-actions">' +
+                '<button type="button" id="accountSignOutBtn" class="btn btn-secondary">Sign out</button>' +
+              "</div>" +
             "</div>" +
             '<div class="account-grid">' +
-            '<section class="page-card account-card">' +
-            '<div class="account-card-head">' +
-            "<h2>Profile &amp; delivery details</h2>" +
-            "<p>Saved once — your checkout will fill these in automatically.</p>" +
-            "</div>" +
-            '<form id="profileForm" novalidate>' +
-            '<div class="form-group"><label for="accFullName">Full Name *</label>' +
-            '<input type="text" id="accFullName" class="form-control" value="' +
-            esc(p.fullName) +
-            '" placeholder="Kwame Mensah" autocomplete="name" maxlength="120" /></div>' +
-            '<div class="form-group"><label for="accEmail">Email Address * (receipts &amp; digital links)</label>' +
-            '<input type="email" id="accEmail" class="form-control" value="' +
-            esc(p.email) +
-            '" placeholder="kwame@example.com" autocomplete="email" maxlength="200" /></div>' +
-            '<div class="form-group"><label for="accPhone">Telephone Number *</label>' +
-            '<input type="tel" id="accPhone" class="form-control" value="' +
-            esc(p.phone) +
-            '" placeholder="+233 24 000 0000" autocomplete="tel" maxlength="40" /></div>' +
-            '<div class="form-group"><label for="accAddress">Delivery Address <span style="font-weight:400;color:var(--text-muted);">(for physical equipment)</span></label>' +
-            '<input type="text" id="accAddress" class="form-control" value="' +
-            esc(p.address) +
-            '" placeholder="Street, suburb, city" autocomplete="street-address" maxlength="300" /></div>' +
-            '<div class="form-group"><label for="accMomo">Mobile Money Number <span style="font-weight:400;color:var(--text-muted);">(optional — defaults to your telephone number)</span></label>' +
-            '<input type="tel" id="accMomo" class="form-control" value="' +
-            esc(p.momoNumber) +
-            '" placeholder="024 / 055 / 020 number" maxlength="40" /></div>' +
-            '<div class="form-group"><label for="accNotes">Default order note <span style="font-weight:400;color:var(--text-muted);">(optional)</span></label>' +
-            '<textarea id="accNotes" rows="2" class="form-control" placeholder="Site access, calibration notes..." maxlength="500">' +
-            esc(p.notes) +
-            "</textarea></div>" +
-            '<div class="account-form-actions">' +
-            '<button type="submit" class="btn btn-primary">Save profile</button>' +
-            '<span id="profileFeedback" class="account-feedback" role="status" aria-live="polite"></span>' +
-            "</div>" +
-            "</form>" +
-            '<p style="margin-top:16px;"><a href="../index.html" style="color:var(--accent-blue);font-weight:600;">&larr; Back to the store</a></p>' +
-            "</section>" +
-            '<div class="account-side">' +
-            '<section class="page-card account-card">' +
-            '<div class="account-card-head">' +
-            "<h2>Order history</h2>" +
-            "<p>Orders placed on this device with " +
-            esc(p.email) +
-            ".</p>" +
-            "</div>" +
-            renderOrders(orders) +
-            "</section>" +
-            '<section class="page-card account-card">' +
-            '<div class="account-card-head">' +
-            "<h2>Accepted payments</h2>" +
-            "<p>Pay with Mobile Money or a bank card at checkout.</p>" +
-            "</div>" +
-            renderPaymentLogos() +
-            "</section>" +
-            "</div>" +
+              '<div class="account-side-main">' +
+                '<section class="page-card account-card">' +
+                  '<div class="account-card-head">' +
+                    "<h2>Profile &amp; delivery details</h2>" +
+                    "<p>Saved to your account — your checkout fills these in automatically.</p>" +
+                  "</div>" +
+                  '<form id="profileForm" novalidate>' +
+                    '<div class="form-group"><label for="accFullName">Full Name *</label>' +
+                    '<input type="text" id="accFullName" class="form-control" value="' + esc(p.fullName) + '" placeholder="Kwame Mensah" autocomplete="name" maxlength="120" /></div>' +
+                    '<div class="form-group"><label for="accEmail">Account email</label>' +
+                    '<input type="email" id="accEmail" class="form-control" value="' + esc(st.email) + '" disabled /></div>' +
+                    '<div class="form-group"><label for="accPhone">Telephone Number *</label>' +
+                    '<input type="tel" id="accPhone" class="form-control" value="' + esc(p.phone) + '" placeholder="+233 24 000 0000" autocomplete="tel" maxlength="40" /></div>' +
+                    '<div class="form-group"><label for="accAddress">Delivery Address <span style="font-weight:400;color:var(--text-muted);">(for physical equipment)</span></label>' +
+                    '<input type="text" id="accAddress" class="form-control" value="' + esc(p.address) + '" placeholder="Street, suburb, city" autocomplete="street-address" maxlength="300" /></div>' +
+                    '<div class="form-group"><label for="accMomo">Mobile Money Number <span style="font-weight:400;color:var(--text-muted);">(optional — defaults to your telephone number)</span></label>' +
+                    '<input type="tel" id="accMomo" class="form-control" value="' + esc(p.momoNumber) + '" placeholder="024 / 055 / 020 number" maxlength="40" /></div>' +
+                    '<div class="form-group"><label for="accNotes">Default order note <span style="font-weight:400;color:var(--text-muted);">(optional)</span></label>' +
+                    '<textarea id="accNotes" rows="2" class="form-control" placeholder="Site access, calibration notes..." maxlength="500">' + esc(p.notes) + "</textarea></div>" +
+                    '<div class="account-form-actions">' +
+                      '<button type="submit" id="profileSubmit" class="btn btn-primary">Save profile</button>' +
+                      '<span id="profileFeedback" class="account-feedback" role="status" aria-live="polite"></span>' +
+                    "</div>" +
+                  "</form>" +
+                "</section>" +
+                '<section class="page-card account-card">' +
+                  '<div class="account-card-head">' +
+                    "<h2>Order history</h2>" +
+                    "<p>Orders placed with " + esc(st.email) + ".</p>" +
+                  "</div>" +
+                  renderOrders(orders) +
+                "</section>" +
+              "</div>" +
+              '<div class="account-side">' +
+                renderSecurityCard(st) +
+                '<section class="page-card account-card">' +
+                  '<div class="account-card-head"><h2>Accepted payments</h2><p>Pay with Mobile Money or a bank card at checkout.</p></div>' +
+                  renderPaymentLogos() +
+                "</section>" +
+              "</div>" +
             "</div>";
 
-          var form = document.getElementById("profileForm");
-          form.addEventListener("submit", function (e) {
+          wireProfile(p);
+          wireSecurity(st);
+        }
+
+        function wireProfile(p) {
+          document.getElementById("profileForm").addEventListener("submit", async function (e) {
             e.preventDefault();
-            var res = a.signIn({
+            var btn = document.getElementById("profileSubmit");
+            setBusy(btn, true, "Saving…");
+            var res = await A.saveProfile({
               fullName: document.getElementById("accFullName").value,
-              email: document.getElementById("accEmail").value,
               phone: document.getElementById("accPhone").value,
               address: document.getElementById("accAddress").value,
               momoNumber: document.getElementById("accMomo").value,
               notes: document.getElementById("accNotes").value,
-              momoSameAsPhone: true,
             });
-            var fb = document.getElementById("profileFeedback");
-            if (!res.ok) {
-              fb.textContent = res.error;
-              fb.className = "account-feedback is-error";
-              return;
-            }
-            fb.textContent = "Profile saved.";
-            fb.className = "account-feedback is-success";
+            setBusy(btn, false);
+            setFb("profileFeedback", res.ok ? "Profile saved." : res.error, res.ok);
+          });
+          document.getElementById("accountSignOutBtn").addEventListener("click", async function () {
+            await A.signOut();
             render();
           });
-
-          document
-            .getElementById("accountSignOutBtn")
-            .addEventListener("click", function () {
-              a.signOut();
-              render();
-            });
+          void p;
         }
 
+        // ---------------------------------------------------------- security card
+        function renderSecurityCard(st) {
+          var passkeyList = st.passkeys.length
+            ? '<ul class="security-list">' + st.passkeys.map(function (k) {
+                return "<li><span>" + esc(k.friendlyName) + '</span><button type="button" class="link-btn danger" data-remove-passkey="' + esc(k.id) + '">Remove</button></li>';
+              }).join("") + "</ul>"
+            : '<p class="security-empty">No passkeys yet. Add one to sign in without typing a password.</p>';
+
+          var totpList = st.totp.length
+            ? '<ul class="security-list">' + st.totp.map(function (f) {
+                return "<li><span>" + esc(f.friendlyName) + '</span><button type="button" class="link-btn danger" data-remove-totp="' + esc(f.id) + '">Turn off</button></li>';
+              }).join("") + "</ul>"
+            : '<p class="security-empty">Authenticator app is not set up. Adding it means a code is asked for at every sign-in.</p>';
+
+          var enroll = ui.totpEnroll
+            ? '<div class="totp-enroll">' +
+                '<p style="font-size:13px;color:var(--text-secondary);margin-bottom:8px;">Scan this QR code with Google Authenticator, Authy, 1Password or any TOTP app, then enter the 6-digit code it shows.</p>' +
+                (ui.totpEnroll.qrCode ? '<img class="totp-qr" src="' + esc(ui.totpEnroll.qrCode) + '" alt="Two-factor QR code" />' : "") +
+                (ui.totpEnroll.secret ? '<p class="totp-secret">Or enter this key: <code>' + esc(ui.totpEnroll.secret) + "</code></p>" : "") +
+                '<div class="form-group"><label for="totpEnrollCode">6-digit code *</label><input type="text" id="totpEnrollCode" class="form-control" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" maxlength="10" /></div>' +
+                '<div class="account-form-actions">' +
+                  '<button type="button" id="totpVerifyBtn" class="btn btn-primary">Turn on</button>' +
+                  '<button type="button" id="totpCancelBtn" class="btn btn-secondary">Cancel</button>' +
+                  '<span id="totpFeedback" class="account-feedback" role="status" aria-live="polite"></span>' +
+                "</div>" +
+              "</div>"
+            : "";
+
+          return (
+            '<section class="page-card account-card" id="securityCard">' +
+              '<div class="account-card-head"><h2>Sign-in &amp; security</h2><p>Password, passkeys and two-factor authentication.</p></div>' +
+              '<div class="security-block">' +
+                '<h3 class="security-title">Passkeys <span class="security-badge">Recommended</span></h3>' +
+                passkeyList +
+                '<div class="account-form-actions" style="margin-top:10px;">' +
+                  '<button type="button" id="addPasskeyBtn" class="btn btn-secondary">Add a passkey</button>' +
+                  '<span id="passkeyFeedback" class="account-feedback" role="status" aria-live="polite"></span>' +
+                "</div>" +
+              "</div>" +
+              '<div class="security-block">' +
+                '<h3 class="security-title">Two-factor authentication (authenticator app)</h3>' +
+                totpList +
+                (ui.totpEnroll
+                  ? enroll
+                  : '<div class="account-form-actions" style="margin-top:10px;"><button type="button" id="addTotpBtn" class="btn btn-secondary">Set up two-factor</button>' +
+                    '<span id="totpFeedback" class="account-feedback" role="status" aria-live="polite"></span></div>') +
+              "</div>" +
+              '<div class="security-block">' +
+                '<h3 class="security-title">Password</h3>' +
+                '<p class="security-empty">Signed in with email ' + esc(st.email) + ".</p>" +
+                '<div class="account-form-actions" style="margin-top:10px;">' +
+                  '<button type="button" id="changePwBtn" class="btn btn-secondary">Change password</button>' +
+                  '<span id="pwFeedback" class="account-feedback" role="status" aria-live="polite"></span>' +
+                "</div>" +
+              "</div>" +
+            "</section>"
+          );
+        }
+
+        function wireSecurity(st) {
+          var addPasskey = document.getElementById("addPasskeyBtn");
+          if (addPasskey) {
+            addPasskey.addEventListener("click", async function () {
+              var name = window.prompt("Name this passkey (e.g. 'My laptop')", "Passkey");
+              if (name === null) return;
+              setBusy(addPasskey, true, "Waiting for your authenticator…");
+              var res = await A.registerPasskey(name || "Passkey");
+              setBusy(addPasskey, false);
+              if (!res.ok) { setFb("passkeyFeedback", res.error, false); return; }
+              setFb("passkeyFeedback", "Passkey added.", true);
+              render();
+            });
+          }
+
+          root.querySelectorAll("[data-remove-passkey]").forEach(function (b) {
+            b.addEventListener("click", async function () {
+              b.disabled = true;
+              var res = await A.removePasskey(b.getAttribute("data-remove-passkey"));
+              if (!res.ok) { b.disabled = false; setFb("passkeyFeedback", res.error, false); return; }
+              render();
+            });
+          });
+
+          var addTotp = document.getElementById("addTotpBtn");
+          if (addTotp) {
+            addTotp.addEventListener("click", async function () {
+              setBusy(addTotp, true, "Starting…");
+              var res = await A.enrollTotp();
+              setBusy(addTotp, false);
+              if (!res.ok) { setFb("totpFeedback", res.error, false); return; }
+              ui.totpEnroll = res;
+              render();
+            });
+          }
+          var totpVerify = document.getElementById("totpVerifyBtn");
+          if (totpVerify) {
+            totpVerify.addEventListener("click", async function () {
+              setBusy(totpVerify, true, "Checking…");
+              var res = await A.verifyTotpEnroll(ui.totpEnroll.id, document.getElementById("totpEnrollCode").value);
+              setBusy(totpVerify, false);
+              if (!res.ok) { setFb("totpFeedback", res.error, false); return; }
+              ui.totpEnroll = null;
+              render();
+            });
+          }
+          var totpCancel = document.getElementById("totpCancelBtn");
+          if (totpCancel) {
+            totpCancel.addEventListener("click", async function () {
+              if (ui.totpEnroll && ui.totpEnroll.id) {
+                try { await A.unenrollFactor(ui.totpEnroll.id); } catch (_) {}
+              }
+              ui.totpEnroll = null;
+              render();
+            });
+          }
+          root.querySelectorAll("[data-remove-totp]").forEach(function (b) {
+            b.addEventListener("click", async function () {
+              if (!window.confirm("Turn off authenticator-app two-factor?")) return;
+              b.disabled = true;
+              var res = await A.unenrollFactor(b.getAttribute("data-remove-totp"));
+              if (!res.ok) { b.disabled = false; return; }
+              render();
+            });
+          });
+
+          var changePw = document.getElementById("changePwBtn");
+          if (changePw) {
+            changePw.addEventListener("click", async function () {
+              var pw = window.prompt("New password (minimum 8 characters)");
+              if (pw === null) return;
+              setBusy(changePw, true, "Saving…");
+              var res = await A.changePassword(pw);
+              setBusy(changePw, false);
+              setFb("pwFeedback", res.ok ? "Password changed." : res.error, res.ok);
+            });
+          }
+        }
+
+        // ------------------------------------------------------------- order list
         function renderOrders(orders) {
           if (!orders || !orders.length) {
             return (
               '<div class="account-empty">' +
-              "<p>No orders yet. When you place an order it appears here with your receipt.</p>" +
-              '<a href="../index.html" class="btn btn-primary" style="margin-top:6px;">Browse the catalog</a>' +
+                "<p>No orders yet. When you place an order it appears here with your receipt.</p>" +
+                '<a href="../index.html" class="btn btn-primary" style="margin-top:6px;">Browse the catalog</a>' +
               "</div>"
             );
           }
           return (
             '<div class="order-list">' +
-            orders
-              .map(function (o) {
-                var items = (o.items || [])
-                  .map(function (i) {
-                    return (
-                      "<li>" +
-                      esc(i.name) +
-                      (i.qty
-                        ? ' <span class="order-qty">&times;' +
-                          esc(i.qty) +
-                          "</span>"
-                        : "") +
-                      (i.isDigital
-                        ? ' <span class="order-tag">Digital</span>'
-                        : "") +
-                      (i.downloadUrl
-                        ? ' &mdash; <a href="' +
-                          esc(i.downloadUrl) +
-                          '" target="_blank" rel="noopener">Download</a>'
-                        : "") +
-                      "</li>"
-                    );
-                  })
-                  .join("");
+            orders.map(function (o) {
+              var items = (o.items || []).map(function (i) {
                 return (
-                  '<article class="order-card">' +
+                  "<li>" + esc(i.name) +
+                  (i.qty ? ' <span class="order-qty">&times;' + esc(i.qty) + "</span>" : "") +
+                  (i.isDigital ? ' <span class="order-tag">Digital</span>' : "") +
+                  (i.downloadUrl ? ' &mdash; <a href="' + esc(i.downloadUrl) + '" target="_blank" rel="noopener">Download</a>' : "") +
+                  "</li>"
+                );
+              }).join("");
+              return (
+                '<article class="order-card">' +
                   '<div class="order-card-head">' +
-                  "<div><strong>" +
-                  esc(o.orderRef || "Order") +
-                  "</strong>" +
-                  '<div class="order-date">' +
-                  esc(o.date || "") +
-                  "</div></div>" +
-                  '<div class="order-total">' +
-                  esc(o.totalLabel || "") +
-                  "</div>" +
+                    "<div><strong>" + esc(o.orderRef || "Order") + "</strong>" +
+                    '<div class="order-date">' + esc(o.date || "") + "</div></div>" +
+                    '<div class="order-total">' + esc(o.totalLabel || "") + "</div>" +
                   "</div>" +
                   (items ? '<ul class="order-items">' + items + "</ul>" : "") +
                   '<div class="order-meta">' +
-                  "<span>Payment: " +
-                  paymentMark(o.method) +
-                  "</span>" +
-                  (o.address
-                    ? "<span>Delivery: " + esc(o.address) + "</span>"
-                    : "") +
+                    "<span>Payment: " + paymentMark(o.method) + "</span>" +
+                    (o.address ? "<span>Delivery: " + esc(o.address) + "</span>" : "") +
                   "</div>" +
-                  "</article>"
-                );
-              })
-              .join("") +
+                "</article>"
+              );
+            }).join("") +
             "</div>"
           );
         }
@@ -293,100 +630,60 @@
           var keys = ["mtn_momo", "telecel_cash", "visa", "mastercard"];
           return (
             '<div class="payment-logo-grid">' +
-            keys
-              .map(function (k) {
-                var p = PAYMENT_LOGOS[k];
-                return (
-                  '<div class="payment-logo-tile">' +
-                  '<img src="' +
-                  esc(p.src) +
-                  '" alt="' +
-                  esc(p.label) +
-                  '" loading="lazy" />' +
-                  "<span>" +
-                  esc(p.label) +
-                  "</span>" +
-                  "</div>"
-                );
-              })
-              .join("") +
+            keys.map(function (k) {
+              var p = PAYMENT_LOGOS[k];
+              return (
+                '<div class="payment-logo-tile">' +
+                  '<img src="' + esc(p.src) + '" alt="' + esc(p.label) + '" loading="lazy" />' +
+                  "<span>" + esc(p.label) + "</span>" +
+                "</div>"
+              );
+            }).join("") +
             "</div>"
           );
         }
 
-        // -------------------------------------------------------------- signed out
-        function renderSignIn() {
-          root.innerHTML =
-            '<div class="account-grid account-grid-guest">' +
-            '<section class="page-card account-card">' +
-            '<div class="account-card-head">' +
-            '<h1 style="margin-bottom:6px;">Sign in or create your account</h1>' +
-            "<p>Save your contact and delivery details once. At checkout your info is filled in — no re-typing, and every order is kept in your order history.</p>" +
-            "</div>" +
-            '<form id="signInForm" novalidate>' +
-            '<div class="form-group"><label for="signFullName">Full Name *</label>' +
-            '<input type="text" id="signFullName" class="form-control" placeholder="Kwame Mensah" autocomplete="name" maxlength="120" /></div>' +
-            '<div class="form-group"><label for="signEmail">Email Address *</label>' +
-            '<input type="email" id="signEmail" class="form-control" placeholder="kwame@example.com" autocomplete="email" maxlength="200" /></div>' +
-            '<div class="form-group"><label for="signPhone">Telephone Number *</label>' +
-            '<input type="tel" id="signPhone" class="form-control" placeholder="+233 24 000 0000" autocomplete="tel" maxlength="40" /></div>' +
-            '<div class="form-group"><label for="signAddress">Delivery Address <span style="font-weight:400;color:var(--text-muted);">(for physical equipment)</span></label>' +
-            '<input type="text" id="signAddress" class="form-control" placeholder="Street, suburb, city" autocomplete="street-address" maxlength="300" /></div>' +
-            '<div class="account-form-actions">' +
-            '<button type="submit" class="btn btn-primary">Create account</button>' +
-            '<span id="signInFeedback" class="account-feedback" role="status" aria-live="polite"></span>' +
-            "</div>" +
-            "</form>" +
-            '<p class="account-privacy">Your details are stored on this device only (browser storage) and are used to pre-fill checkout. No password is needed.</p>' +
-            "</section>" +
-            '<aside class="account-side">' +
-            '<section class="page-card account-card">' +
-            '<div class="account-card-head">' +
-            "<h2>Why create an account?</h2>" +
-            "</div>" +
-            '<ul class="account-benefits">' +
-            "<li><strong>Faster checkout</strong> — name, email, phone and delivery address are filled in automatically.</li>" +
-            "<li><strong>Order history</strong> — receipts and digital download links stay in one place.</li>" +
-            "<li><strong>Saved preferences</strong> — Mobile Money number and default order notes remembered.</li>" +
-            "</ul>" +
-            "</section>" +
-            '<section class="page-card account-card">' +
-            '<div class="account-card-head">' +
-            "<h2>Accepted payments</h2>" +
-            "</div>" +
-            renderPaymentLogos() +
-            "</section>" +
-            "</aside>" +
-            "</div>";
+        function render() {
+          if (!A) {
+            root.innerHTML = '<div class="page-card"><p style="color:#b91c1c;">Account module failed to load. Please refresh the page.</p></div>';
+            return;
+          }
+          if (A.hasAccount()) { renderProfile(); return; }
+          if (A.needsMfa() && ui.pendingMfa) { renderMfa(); return; }
+          if (ui.mode === "verify" && ui.pendingEmail) { renderVerify(); return; }
+          renderSignIn();
+        }
 
-          var form = document.getElementById("signInForm");
-          form.addEventListener("submit", function (e) {
-            e.preventDefault();
-            var res = window.StoreAccount.signIn({
-              fullName: document.getElementById("signFullName").value,
-              email: document.getElementById("signEmail").value,
-              phone: document.getElementById("signPhone").value,
-              address: document.getElementById("signAddress").value,
-            });
-            var fb = document.getElementById("signInFeedback");
-            if (!res.ok) {
-              fb.textContent = res.error;
-              fb.className = "account-feedback is-error";
+        // --------------------------------------------------------------- boot
+        async function start() {
+          if (A) {
+            try { await A.ready; } catch (_) {}
+            var recovered = await A.completeRecovery();
+            if (recovered) {
+              root.innerHTML = '<div class="page-card"><p style="color:var(--text-secondary);">Set a new password for your account.</p></div>';
+            }
+            if (A.needsMfa()) {
+              // A stored session that still needs its second factor.
+              enterMfa();
               return;
             }
-            render();
-          });
+            if (A.hasAccount()) await A.loadOrders();
+          }
+          render();
         }
 
-        function render() {
-          if (window.StoreAccount.hasAccount()) renderProfile();
-          else renderSignIn();
-        }
-
-        if (window.StoreAccount) render();
-        else {
-          root.innerHTML =
-            '<div class="page-card"><p style="color:#b91c1c;">Account module failed to load. Please refresh the page.</p></div>';
+        if (window.StoreAccount) {
+          if (window.StoreAccount.subscribe) {
+            window.StoreAccount.subscribe(function () {
+              // Only re-render on state changes once the page is interactive.
+              if (!document.getElementById("authForm") && !document.getElementById("profileForm") && !document.getElementById("mfaForm") && !document.getElementById("verifyForm")) {
+                render();
+              }
+            });
+          }
+          start();
+        } else {
+          render();
         }
       })();
     </script>

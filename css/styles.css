@@ -1219,7 +1219,6 @@ a {
 .checkout-account-box strong { color: #0b3a6f; }
 .checkout-account-link { color: #0067c0; font-weight: 700; white-space: nowrap; }
 .checkout-account-link:hover { text-decoration: underline; }
-.checkout-save-profile { margin-top: 6px; }
 
 @media (max-width: 860px) {
   .account-grid, .account-grid-guest { grid-template-columns: 1fr; }
@@ -1229,3 +1228,25 @@ a {
   .account-btn-label { display: none; }
   .account-btn.signed-in { padding-left: 5px; padding-right: 5px; }
 }
+
+/* Auth screens: mode links, security card, TOTP enrolment */
+.account-auth-links { margin-top: 16px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--text-secondary); }
+.account-auth-links .dot { color: var(--text-muted); }
+.link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--accent-blue); font-weight: 600; cursor: pointer; }
+.link-btn:hover { text-decoration: underline; }
+.link-btn.danger { color: #b91c1c; }
+.account-form-actions .btn[disabled] { opacity: 0.6; cursor: wait; }
+.account-side-main { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+
+.security-block { padding: 16px 0; border-top: 1px solid var(--border-subtle); }
+.security-block:first-of-type { border-top: 0; padding-top: 0; }
+.security-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.security-badge { background: var(--badge-free-bg); color: var(--badge-free-text); font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.04em; }
+.security-empty { font-size: 13px; color: var(--text-secondary); }
+.security-list { list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.security-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 12px; }
+.totp-enroll { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px; }
+.totp-qr { width: 180px; height: 180px; display: block; margin: 0 0 10px; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; }
+.totp-secret { font-size: 12px; color: var(--text-secondary); margin-bottom: 10px; word-break: break-all; }
+.totp-secret code { background: #fff; border: 1px solid #e5e7eb; border-radius: 4px; padding: 1px 6px; font-size: 12px; }
+.form-control:disabled { background: #f3f4f6; color: var(--text-muted); }

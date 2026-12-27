@@ -12,7 +12,7 @@ A clean, modular web storefront for geospatial software tools, survey equipment,
 - **Rich Product Detail Pages** — Dynamic `pages/product.html?id=...` pages with specifications, highlights, screenshot lightbox preview, ratings, and additional info.
 - **Direct Free Downloads** — Open-source geospatial Python tools link directly to downloadable GitHub ZIP archives.
 - **Cart & Checkout** — Add-to-cart drawer with Mobile Money (MTN, Telecel Cash) and bank card (Visa, Mastercard) payment options.
-- **Customer Account** — Browser-local profile (name, email, phone, delivery address, Mobile Money number) that pre-fills checkout, plus order history.
+- **Customer Account** — Supabase Auth sign-in (email + password), WebAuthn **passkeys**, and **two-factor** (TOTP authenticator app). Profile and order history live in `profiles` / `orders` tables with Row Level Security, and pre-fill checkout.
 
 ## Project Structure
 
@@ -41,6 +41,7 @@ A clean, modular web storefront for geospatial software tools, survey equipment,
 │   └── contact.html              # Quote & inquiry page
 └── supabase/
     ├── schema_and_seed.sql       # Catalog schema, RLS policies & seed
+    ├── auth_accounts.sql         # Customer accounts: profiles + orders tables, RLS
     ├── product_entry.sql         # Template for adding a product
     └── functions/send-receipt/   # Optional receipt email Edge Function
 ```
@@ -49,3 +50,10 @@ A clean, modular web storefront for geospatial software tools, survey equipment,
 
 Product data (schema, RLS policies, and seed) lives in the Supabase project for this
 store, not in this repository.
+
+## Customer accounts setup
+
+1. Run `supabase/auth_accounts.sql` once in the Supabase SQL editor (creates `profiles` and `orders` with Row Level Security).
+2. In Supabase Dashboard → Authentication → Providers: keep **Email** enabled, and enable **Passkeys** (WebAuthn) for passkey sign-in. MFA/TOTP is enabled per-user from the account page (`Add factor`).
+3. In Authentication → URL Configuration, set the Site URL to your Netlify domain and add `https://<your-domain>/pages/account.html` to Redirect URLs (used by password-reset emails).
+4. Email confirmation: with “Confirm email” on, new accounts verify a 6-digit code shown on the account page.
