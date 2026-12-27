@@ -9,6 +9,10 @@
     // When paying by Mobile Money, reuse the telephone number by default
     // instead of making the customer type it a second time.
     momoSameAsPhone: true,
+    // For guests: offer to save their checkout details as an account.
+    saveToAccount: true,
+    // Email of the account whose profile was last copied into `customer`.
+    profileSyncedEmail: "",
     customer: {
       fullName: "",
       email: "",
@@ -25,6 +29,32 @@
     return String(v == null ? "" : v)
       .replace(/&/g, "&amp;").replace(/</g, "&lt;")
       .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  // Site-root-relative asset path -> URL that works from the root pages and
+  // from /pages/*.html (one level down).
+  function assetUrl(path) {
+    var inPages = /\/pages\//.test(window.location.pathname);
+    return (inPages ? "../" : "") + String(path || "").replace(/^\.\//, "");
+  }
+
+  function accountHref() {
+    var inPages = /\/pages\//.test(window.location.pathname);
+    return inPages ? "account.html" : "pages/account.html";
+  }
+
+  // Copy the signed-in account's profile into the checkout form the first time
+  // the drawer opens for that account, so the customer never re-types it.
+  function syncFromAccount() {
+    if (!window.StoreAccount || !window.StoreAccount.hasAccount()) return;
+    var p = window.StoreAccount.getProfile();
+    if (state.profileSyncedEmail === p.email) return;
+    state.profileSyncedEmail = p.email;
+    var c = state.customer;
+    ["fullName", "email", "phone", "address", "momoNumber", "notes"].forEach(function (k) {
+      c[k] = p[k] || "";
+    });
+    state.momoSameAsPhone = p.momoSameAsPhone !== false;
   }
 
   function ensureMounted() {
@@ -90,6 +120,7 @@
     if (state.open) return;
     state.open = true;
     state.feedback = null;
+    syncFromAccount();
     lockScroll();
     backdropEl.classList.add("open");
     drawerEl.classList.add("open");
@@ -164,6 +195,32 @@
       };
       if (window.StoreNotify) window.StoreNotify.saveOrder(order);
 
+      // Persist the checkout details to the account (or create one for a guest
+      // who left "Save these details" ticked) so the next order is pre-filled.
+      var savedToAccount = false;
+      if (window.StoreAccount) {
+        if (window.StoreAccount.hasAccount()) {
+          window.StoreAccount.updateProfile({
+            fullName: state.customer.fullName.trim(),
+            email: email,
+            phone: state.customer.phone.trim(),
+            address: state.customer.address.trim(),
+            momoNumber: state.customer.momoNumber.trim(),
+            momoSameAsPhone: state.momoSameAsPhone,
+          });
+          savedToAccount = true;
+        } else if (state.saveToAccount) {
+          savedToAccount = window.StoreAccount.signIn({
+            fullName: state.customer.fullName.trim(),
+            email: email,
+            phone: state.customer.phone.trim(),
+            address: state.customer.address.trim(),
+            momoNumber: state.customer.momoNumber.trim(),
+            momoSameAsPhone: state.momoSameAsPhone,
+          }).ok;
+        }
+      }
+
       // Email delivery is only real when a mail endpoint is configured.
       var delivery = (window.StoreNotify && digitalItems.length)
         ? await window.StoreNotify.sendReceipt({
@@ -179,6 +236,9 @@
           : " Your download is available below.";
       } else {
         message += " We will contact you on " + email + " about dispatch.";
+      }
+      if (savedToAccount) {
+        message += " Your details are saved to your account for faster checkout next time.";
       }
 
       state.feedback = {
@@ -297,6 +357,32 @@
     var pm = state.paymentMethod;
     var isMomo = pm === "mtn_momo" || pm === "telecel_cash";
 
+    var signedIn = !!(window.StoreAccount && window.StoreAccount.hasAccount());
+    var accountBoxHtml = window.StoreAccount
+      ? '<div class="checkout-account-box">' +
+          (signedIn
+            ? '<div class="ca-main"><span class="account-avatar" aria-hidden="true">' + esc(window.StoreAccount.initials()) + '</span>' +
+                '<span>Signed in as <strong>' + esc(c.email || window.StoreAccount.getProfile().email) + '</strong> \u2014 details filled from your account.</span></div>' +
+                '<a class="checkout-account-link" href="' + esc(accountHref()) + '">Edit profile</a>'
+            : '<div class="ca-main"><span>Have an account? Sign in and your details fill in automatically.</span></div>' +
+                '<a class="checkout-account-link" href="' + esc(accountHref()) + '">Sign in</a>') +
+        '</div>'
+      : '';
+
+    // Payment method -> logo file in imgs/payment (site-root-relative).
+    var PAY_LOGO = {
+      mtn_momo: "imgs/payment/mtn-momo.svg",
+      telecel_cash: "imgs/payment/telecel-cash.svg",
+      visa: "imgs/payment/visa.svg",
+      mastercard: "imgs/payment/mastercard.svg",
+    };
+
+    var paymentButton = function (method, label) {
+      return '<button type="button" class="pay-option ' + (pm === method ? "active" : "") + '" data-pay="' + method + '" aria-pressed="' + (pm === method ? "true" : "false") + '" title="' + esc(label) + '">' +
+        '<img class="pay-option-logo" src="' + esc(assetUrl(PAY_LOGO[method])) + '" alt="' + esc(label) + '" />' +
+      '</button>';
+    };
+
     bodyEl.innerHTML =
       feedbackHtml +
       '<section class="checkout-section">' +
@@ -312,23 +398,31 @@
       '</section>' +
       '<section class="checkout-section">' +
         '<h3>B. Customer &amp; Shipping Details</h3>' +
+        accountBoxHtml +
         '<div class="form-group"><label>Full Name *</label><input type="text" class="form-control" data-field="fullName" value="' + esc(c.fullName) + '" placeholder="Kwame Mensah" required /></div>' +
         '<div class="form-group"><label>Email Address * (receipts &amp; digital links)</label><input type="email" class="form-control" data-field="email" value="' + esc(c.email) + '" placeholder="kwame@example.com" required /></div>' +
         '<div class="form-group"><label>Telephone Number *</label><input type="tel" class="form-control" data-field="phone" value="' + esc(c.phone) + '" placeholder="+233 24 000 0000" required /></div>' +
         '<div class="form-group"><label>' + esc(shippingLabel) + '</label><input type="text" class="form-control" data-field="address" value="' + esc(c.address) + '" placeholder="Street, suburb, city" ' + shippingReq + ' /></div>' +
         '<div class="form-group"><label>Additional Notes (optional)</label><textarea rows="2" class="form-control" data-field="notes" placeholder="Site access, calibration notes...">' + esc(c.notes) + '</textarea></div>' +
+        (window.StoreAccount && !signedIn
+          ? '<label class="switch checkout-save-profile" for="saveToAccountSwitch">' +
+              '<input type="checkbox" id="saveToAccountSwitch" data-save-account ' + (state.saveToAccount ? "checked" : "") + ' />' +
+              '<span class="switch-track" aria-hidden="true"></span>' +
+              '<span class="switch-label">Save these details to my account for faster checkout</span>' +
+            '</label>'
+          : '') +
       '</section>' +
       '<section class="checkout-section">' +
         '<h3>C. Payment Options</h3>' +
         '<div class="payment-group-label">Mobile Money</div>' +
         '<div class="payment-grid">' +
-          '<button type="button" class="pay-option ' + (pm === "mtn_momo" ? "active" : "") + '" data-pay="mtn_momo">MTN Mobile Money</button>' +
-          '<button type="button" class="pay-option ' + (pm === "telecel_cash" ? "active" : "") + '" data-pay="telecel_cash">Telecel Cash</button>' +
+          paymentButton("mtn_momo", "MTN Mobile Money") +
+          paymentButton("telecel_cash", "Telecel Cash") +
         '</div>' +
         '<div class="payment-group-label" style="margin-top:10px;">Bank Cards</div>' +
         '<div class="payment-grid">' +
-          '<button type="button" class="pay-option ' + (pm === "visa" ? "active" : "") + '" data-pay="visa">Visa</button>' +
-          '<button type="button" class="pay-option ' + (pm === "mastercard" ? "active" : "") + '" data-pay="mastercard">Mastercard</button>' +
+          paymentButton("visa", "Visa") +
+          paymentButton("mastercard", "Mastercard") +
         '</div>' +
         (isMomo
           ? '<div class="momo-same-switch">' +
@@ -400,6 +494,12 @@
       sameSwitch.addEventListener("change", function () {
         state.momoSameAsPhone = sameSwitch.checked;
         render();
+      });
+    }
+    var saveSwitch = bodyEl.querySelector("[data-save-account]");
+    if (saveSwitch) {
+      saveSwitch.addEventListener("change", function () {
+        state.saveToAccount = saveSwitch.checked;
       });
     }
     bodyEl.querySelectorAll("[data-pay]").forEach(function (btn) {

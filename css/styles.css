@@ -1137,3 +1137,112 @@ a {
   /* Leave room so page content can scroll clear of the floating cart button */
   body { padding-bottom: 76px; }
 }
+
+/* Account header button (Sign in / signed-in profile) */
+.account-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface-solid);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+.account-btn:hover { border-color: var(--accent-blue); box-shadow: var(--shadow-md); transform: translateY(-1px); }
+.account-btn:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: 2px; }
+.account-btn-icon { color: var(--text-secondary); }
+.account-btn.signed-in { padding-left: 5px; }
+.account-btn-label { max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-avatar {
+  display: inline-grid; place-items: center;
+  width: 26px; height: 26px; border-radius: 50%;
+  background: linear-gradient(135deg, #0067c0, #00b7c3);
+  color: #fff; font-size: 11px; font-weight: 700; letter-spacing: 0.3px;
+}
+.account-avatar-lg { width: 64px; height: 64px; font-size: 24px; flex: none; }
+
+/* Account page */
+.account-hero { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 24px 32px; }
+.account-hero-main { display: flex; align-items: center; gap: 18px; }
+.account-hero-actions { display: flex; gap: 10px; }
+.account-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 24px; align-items: start; }
+.account-grid-guest { grid-template-columns: 1.25fr 1fr; }
+.account-side { display: flex; flex-direction: column; gap: 24px; }
+.account-card { margin-bottom: 0; }
+.account-card-head { margin-bottom: 18px; }
+.account-card-head h2 { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
+.account-card-head p { color: var(--text-secondary); font-size: 14px; }
+.account-form-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
+.account-feedback { font-size: 13px; font-weight: 600; }
+.account-feedback.is-success { color: #15803d; }
+.account-feedback.is-error { color: #b91c1c; }
+.account-privacy { margin-top: 16px; font-size: 12px; color: var(--text-muted); }
+.account-benefits { list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.account-benefits li { font-size: 14px; color: var(--text-secondary); padding-left: 22px; position: relative; }
+.account-benefits li::before {
+  content: ""; position: absolute; left: 0; top: 6px;
+  width: 12px; height: 7px; border-left: 2px solid #15803d; border-bottom: 2px solid #15803d;
+  transform: rotate(-45deg);
+}
+.account-benefits strong { color: var(--text-primary); }
+.account-empty { color: var(--text-secondary); font-size: 14px; }
+
+/* Order history */
+.order-list { display: flex; flex-direction: column; gap: 12px; }
+.order-card { border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px 16px; background: #fff; }
+.order-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.order-date { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.order-total { font-weight: 700; font-size: 14px; white-space: nowrap; }
+.order-items { list-style: none; margin: 0 0 10px; padding: 0; font-size: 13px; color: var(--text-secondary); }
+.order-items li { padding: 4px 0; border-top: 1px dashed #f0f0f0; }
+.order-items li:first-child { border-top: 0; }
+.order-qty { color: var(--text-muted); }
+.order-tag { background: #eef4fb; color: #0067c0; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.04em; }
+.order-meta { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); }
+.pay-method { display: inline-flex; align-items: center; gap: 6px; color: var(--text-primary); font-weight: 600; }
+.pay-method-logo { height: 18px; width: auto; display: inline-block; }
+
+/* Payment option images */
+.payment-logo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.payment-logo-tile {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px 10px; background: #fafafa;
+  font-size: 12px; font-weight: 600; color: #374151; text-align: center;
+}
+.payment-logo-tile img { width: 100%; max-width: 128px; height: auto; display: block; }
+
+/* Checkout payment tiles with logos */
+.pay-option {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  padding: 10px 8px; min-height: 74px;
+}
+.pay-option-logo { width: 100%; max-width: 120px; height: auto; display: block; pointer-events: none; }
+.pay-option-label { font-size: 12px; font-weight: 600; color: inherit; }
+.pay-option.active { border-color: #0067c0; background: #eef4fb; color: #0067c0; box-shadow: 0 0 0 1px #0067c0 inset; }
+
+/* Checkout account banner */
+.checkout-account-box {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  background: #f0f7ff; border: 1px solid #cfe2fb; border-radius: 10px; padding: 10px 12px;
+  font-size: 13px; color: #12457f;
+}
+.checkout-account-box .ca-main { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.checkout-account-box strong { color: #0b3a6f; }
+.checkout-account-link { color: #0067c0; font-weight: 700; white-space: nowrap; }
+.checkout-account-link:hover { text-decoration: underline; }
+.checkout-save-profile { margin-top: 6px; }
+
+@media (max-width: 860px) {
+  .account-grid, .account-grid-guest { grid-template-columns: 1fr; }
+  .account-hero { padding: 20px 22px; }
+}
+@media (max-width: 600px) {
+  .account-btn-label { display: none; }
+  .account-btn.signed-in { padding-left: 5px; padding-right: 5px; }
+}

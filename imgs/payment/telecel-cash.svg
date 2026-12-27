@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 48" role="img" aria-label="Telecel Cash">
+  <rect x="1" y="1" width="126" height="46" rx="8" fill="#ffffff" stroke="#e5e7eb" stroke-width="1.5"/>
+  <circle cx="26" cy="24" r="14" fill="#e60000"/>
+  <path d="M19 24.5c2.2-5.2 5.6-7.2 9.6-6.2 2.2.5 3.6 1.9 4.2 3.6-3.2-.8-5.8-.2-7.8 1.2-1.4 1-2.6 2.4-3.6 4.4-1.4-.6-2.4-1.6-2.4-3z" fill="#ffffff"/>
+  <circle cx="33.5" cy="18" r="2.1" fill="#ffffff"/>
+  <text x="46" y="21" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12.5" font-weight="800" fill="#e60000">Telecel</text>
+  <text x="46" y="35" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12.5" font-weight="700" fill="#374151">Cash</text>
+</svg>

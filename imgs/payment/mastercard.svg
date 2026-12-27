@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 48" role="img" aria-label="Mastercard">
+  <rect x="1" y="1" width="126" height="46" rx="8" fill="#ffffff" stroke="#e5e7eb" stroke-width="1.5"/>
+  <rect x="30" y="7" width="68" height="34" rx="6" fill="#111111"/>
+  <circle cx="52" cy="24" r="9" fill="#eb001b"/>
+  <circle cx="68" cy="24" r="9" fill="#f79e1b"/>
+  <path d="M60 17.2a9 9 0 0 0 0 13.6 9 9 0 0 0 0-13.6z" fill="#ff5f00"/>
+  <text x="88" y="20" text-anchor="middle" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="5" font-weight="800" fill="#ffffff">master</text>
+  <text x="88" y="29" text-anchor="middle" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="5" font-weight="800" fill="#ffffff">card</text>
+</svg>
