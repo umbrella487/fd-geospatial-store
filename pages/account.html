@@ -266,16 +266,16 @@
           });
         }
 
-        // Second-factor step after a password sign-in: TOTP code or a passkey.
+        // Second-factor step after a password sign-in: TOTP code.
         function enterMfa() {
           var st = A.getAuthState();
-          ui.pendingMfa = { totp: st.totp[0] || null, passkeys: st.passkeys || [] };
+          ui.pendingMfa = { totp: st.totp[0] || null };
           ui.mode = "mfa";
           render();
         }
 
         function renderMfa() {
-          var m = ui.pendingMfa || { totp: null, passkeys: [] };
+          var m = ui.pendingMfa || { totp: null };
           root.innerHTML =
             '<div class="account-grid account-grid-guest">' +
               '<section class="page-card account-card">' +
@@ -292,13 +292,7 @@
                         '<span id="mfaFeedback" class="account-feedback" role="status" aria-live="polite"></span>' +
                       "</div>" +
                     "</form>"
-                  : "") +
-                (m.passkeys.length
-                  ? '<div style="margin-top:' + (m.totp ? "18px" : "0") + ';">' +
-                      (m.totp ? '<p style="font-size:13px;color:var(--text-muted);margin-bottom:8px;">…or use a passkey:</p>' : "") +
-                      '<button type="button" id="mfaPasskeyBtn" class="btn btn-secondary">Use a passkey</button>' +
-                    "</div>"
-                  : "") +
+                  : '<p style="font-size:13px;color:var(--text-secondary);">No authenticator app is set up on this account. Sign out and sign in again.</p>') +
                 '<div class="account-auth-links"><button type="button" id="mfaCancelBtn" class="link-btn">Cancel and sign out</button></div>' +
               "</section>" +
               renderAside() +
@@ -312,18 +306,6 @@
               setBusy(btn, true);
               var res = await A.verifyTotpSignIn(m.totp.id, document.getElementById("mfaCode").value);
               setBusy(btn, false);
-              if (!res.ok) { setFb("mfaFeedback", res.error, false); return; }
-              ui.pendingMfa = null;
-              ui.mode = "signin";
-              render();
-            });
-          }
-          var pkBtn = document.getElementById("mfaPasskeyBtn");
-          if (pkBtn) {
-            pkBtn.addEventListener("click", async function () {
-              setBusy(pkBtn, true, "Waiting for your passkey…");
-              var res = await A.signInWithPasskey();
-              setBusy(pkBtn, false);
               if (!res.ok) { setFb("mfaFeedback", res.error, false); return; }
               ui.pendingMfa = null;
               ui.mode = "signin";
@@ -698,6 +680,7 @@
 
           if (!timedOut && A.hasAccount()) {
             try { await A.loadOrders(); } catch (_) {}
+            try { await A.loadPasskeys(); } catch (_) {}
           }
           if (settled) show();
         }

@@ -7,15 +7,16 @@
 // The browser only holds the Supabase session token (localStorage), never the
 // password and never the profile data.
 //
-// Passkeys use Supabase's WebAuthn MFA factor endpoints (verified against
-// supabase/auth-js):
-//   enroll  POST  /factors                     {factor_type:"webauthn", friendly_name}
-//   create  POST  /factors/{id}/challenge      {webauthn:{rpId, rpOrigins}}
-//           -> {id, webauthn:{type:"create", credential_options:{publicKey}}}
-//   verify  POST  /factors/{id}/verify         {challenge_id, webauthn:{type:"create", rpId, rpOrigins, credential_response}}
-//   sign-in POST  /factors/{id}/challenge      {webauthn:{rpId, rpOrigins}}  (type:"request")
-//           POST  /factors/{id}/verify         {challenge_id, webauthn:{type:"request", rpId, rpOrigins, credential_response}}
-// TOTP uses the same challenge/verify pair with {code}.
+// Passkeys use Supabase's **Passkeys** feature (a separate feature from the
+// MFA WebAuthn factor path, which the project has disabled):
+//   list      GET    /passkeys
+//   register  POST   /passkeys/registration/options -> {challenge_id, options}
+//             POST   /passkeys/registration/verify  {challenge_id, credential}
+//   remove    DELETE /passkeys/{id}
+//   sign-in   POST   /passkeys/authentication/options -> {challenge_id, options}
+//             POST   /passkeys/authentication/verify {challenge_id, credential}
+// TOTP two-factor uses the MFA factor endpoints: POST /factors, then
+// POST /factors/{id}/challenge and /verify with {challenge_id, code}.
 // Auth REST calls go straight to <project>/auth/v1 — no SDK needed.
 //
 // Exposed as window.StoreAccount (async where a request is involved).
@@ -33,6 +34,7 @@
     loaded: false,
     verified: false, // true once Supabase has accepted the session (/user answered)
     profileError: null, // last profiles request error (e.g. missing GRANT), shown to the user
+    passkeys: [], // cached list from GET /auth/v1/passkeys
   };
 
   function emptyProfile() {
@@ -509,6 +511,7 @@
       if (needsMfa()) return { ok: true, needsMfa: true, user: state.user };
       await loadProfileIntoState();
       await loadOrders();
+      await loadPasskeys();
       return { ok: true, needsMfa: false, user: state.user };
     } catch (e) {
       var wrong = e.status === 400 || e.status === 401;
@@ -529,6 +532,7 @@
     writeSession(null);
     state.profile = emptyProfile();
     state.orders = null;
+    state.passkeys = [];
     state.verified = false;
     emit();
   }
@@ -558,6 +562,7 @@
         }
         await loadProfileIntoState();
         await loadOrders();
+        await loadPasskeys();
         return { ok: true, user: state.user };
       }
       return { ok: false, error: "That code is not valid or has expired." };
@@ -760,29 +765,44 @@
     };
   }
 
-  function rpContext() {
-    return {
-      rpId: window.location.hostname,
-      rpOrigins: [window.location.origin],
-    };
-  }
-
-  // --- Passkeys (WebAuthn factors) -------------------------------------------------
-
-  function passkeyFactors() {
-    return verifiedFactors().filter(function (f) {
-      return f.factor_type === "webauthn";
-    });
-  }
+  // --- Passkeys (dedicated Supabase Passkeys API) ----------------------------------
+  // Note: Supabase's MFA WebAuthn FACTOR path (/factors with factor_type
+  // "webauthn") is a different, separately-gated feature ("MFA enroll is
+  // disabled for WebAuthn"). The store uses the Passkeys feature instead:
+  //   list      GET   /passkeys
+  //   register  POST  /passkeys/registration/options  -> {challenge_id, options}
+  //             POST  /passkeys/registration/verify   {challenge_id, credential}
+  //   remove    DELETE /passkeys/{id}
+  //   sign in   POST  /passkeys/authentication/options -> {challenge_id, options}
+  //             POST  /passkeys/authentication/verify {challenge_id, credential}
 
   function listPasskeys() {
-    return passkeyFactors().map(function (f) {
-      return {
-        id: f.id,
-        friendlyName: f.friendly_name || "Passkey",
-        createdAt: f.created_at || "",
-      };
-    });
+    // Cached list, refreshed by loadPasskeys().
+    return state.passkeys || [];
+  }
+
+  async function loadPasskeys() {
+    if (!state.session) {
+      state.passkeys = [];
+      return [];
+    }
+    try {
+      var data = await authFetch("/passkeys");
+      var list = Array.isArray(data) ? data : [];
+      state.passkeys = list.map(function (p) {
+        return {
+          id: p.id,
+          friendlyName: p.friendly_name || "Passkey",
+          createdAt: p.created_at || "",
+          lastUsedAt: p.last_used_at || null,
+        };
+      });
+      emit();
+      return state.passkeys;
+    } catch (_) {
+      state.passkeys = [];
+      return [];
+    }
   }
 
   // Register this device / browser as a passkey for the signed-in account.
@@ -791,146 +811,88 @@
     if (!window.PublicKeyCredential)
       return { ok: false, error: "This browser does not support passkeys." };
     var name = String(friendlyName || "").trim() || "Passkey";
-    var rp = rpContext();
-    var factorId = null;
     try {
-      var factor = await authFetch("/factors", {
+      var challenge = await authFetch("/passkeys/registration/options", {
         method: "POST",
-        body: { factor_type: "webauthn", friendly_name: name },
+        body: {},
       });
-      factorId = factor.id;
-      var challenge = await authFetch(
-        "/factors/" + encodeURIComponent(factorId) + "/challenge",
-        {
-          method: "POST",
-          body: { webauthn: rp },
-        },
-      );
-      var json =
-        challenge.webauthn &&
-        challenge.webauthn.credential_options &&
-        challenge.webauthn.credential_options.publicKey;
-      var publicKey = toCreationOptions(json);
+      var publicKey = toCreationOptions(challenge.options);
       if (publicKey.user) {
         if (!publicKey.user.name)
           publicKey.user.name =
-            (state.user.email || state.user.id) + ":" + name;
+            (state.user && state.user.email) || (state.user && state.user.id) || "user";
         if (!publicKey.user.displayName)
           publicKey.user.displayName = publicKey.user.name;
       }
       var cred = await navigator.credentials.create({ publicKey: publicKey });
-      var data = await authFetch(
-        "/factors/" + encodeURIComponent(factorId) + "/verify",
-        {
-          method: "POST",
-          body: {
-            challenge_id: challenge.id,
-            webauthn: Object.assign(
-              {
-                type: "create",
-                credential_response: serializedCredential(cred),
-              },
-              rp,
-            ),
-          },
+      await authFetch("/passkeys/registration/verify", {
+        method: "POST",
+        body: {
+          challenge_id: challenge.challenge_id,
+          credential: serializedCredential(cred),
         },
-      );
-      if (data && data.access_token) writeSession(sessionFrom(data));
-      await refreshUser();
-      emit();
+      });
+      await loadPasskeys();
       return { ok: true };
     } catch (e) {
-      if (factorId) {
-        // Clean up an unverified factor so a cancelled prompt doesn't leave junk.
-        try {
-          await authFetch("/factors/" + encodeURIComponent(factorId), {
-            method: "DELETE",
-          });
-        } catch (_) {}
-      }
       var msg =
         e && e.name === "NotAllowedError"
           ? "Passkey registration was cancelled."
-          : e.message || "Could not register the passkey.";
+          : (e && (e.message || e.code)) || "Could not register the passkey.";
       return { ok: false, error: msg };
     }
   }
 
-  async function removePasskey(factorId) {
+  async function removePasskey(passkeyId) {
     try {
-      await authFetch("/factors/" + encodeURIComponent(factorId), {
+      await authFetch("/passkeys/" + encodeURIComponent(passkeyId), {
         method: "DELETE",
       });
-      await refreshUser();
-      emit();
+      await loadPasskeys();
       return { ok: true };
     } catch (e) {
       return { ok: false, error: e.message || "Could not remove the passkey." };
     }
   }
 
-  // Sign in with a passkey. The account has to be identified first (the
-  // verified WebAuthn factors belong to the signed-in user), so this is used
-  // as a second-factor sign-in after a password sign-in, matching Supabase's
-  // MFA model.
+  // Sign in with a passkey — discoverable login, no email or password needed.
+  // The passkey itself identifies the account (userHandle in the assertion).
   async function signInWithPasskey() {
     if (!window.PublicKeyCredential)
       return { ok: false, error: "This browser does not support passkeys." };
-    if (!state.session)
-      return {
-        ok: false,
-        error:
-          "Sign in with your email and password first, then use your passkey.",
-      };
-    var passkeys = passkeyFactors();
-    if (!passkeys.length)
-      return {
-        ok: false,
-        error: "No passkey is registered on this account yet.",
-      };
-    var rp = rpContext();
     try {
-      var factorId = passkeys[0].id;
-      var challenge = await authFetch(
-        "/factors/" + encodeURIComponent(factorId) + "/challenge",
-        {
-          method: "POST",
-          body: { webauthn: rp },
-        },
-      );
-      var json =
-        challenge.webauthn &&
-        challenge.webauthn.credential_options &&
-        challenge.webauthn.credential_options.publicKey;
-      var cred = await navigator.credentials.get({
-        publicKey: toRequestOptions(json),
+      var challenge = await authFetch("/passkeys/authentication/options", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + cfg().key },
+        body: {},
       });
-      var data = await authFetch(
-        "/factors/" + encodeURIComponent(factorId) + "/verify",
-        {
-          method: "POST",
-          body: {
-            challenge_id: challenge.id,
-            webauthn: Object.assign(
-              {
-                type: "request",
-                credential_response: serializedCredential(cred),
-              },
-              rp,
-            ),
-          },
+      var cred = await navigator.credentials.get({
+        publicKey: toRequestOptions(challenge.options),
+      });
+      var data = await authFetch("/passkeys/authentication/verify", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + cfg().key },
+        body: {
+          challenge_id: challenge.challenge_id,
+          credential: serializedCredential(cred),
         },
-      );
-      if (data && data.access_token) writeSession(sessionFrom(data));
+      });
+      var session = sessionFrom(data);
+      if (!session) return { ok: false, error: "Passkey sign-in failed." };
+      writeSession(session);
       await refreshUser();
-      await loadProfileIntoState();
-      await loadOrders();
-      return { ok: true };
+      if (state.verified) {
+        await loadProfileIntoState();
+        await loadOrders();
+        await loadPasskeys();
+      }
+      if (needsMfa()) return { ok: true, needsMfa: true };
+      return { ok: true, needsMfa: false };
     } catch (e) {
       var msg =
         e && e.name === "NotAllowedError"
           ? "Passkey sign-in was cancelled."
-          : e.message || "Passkey sign-in failed.";
+          : (e && (e.message || e.code)) || "Passkey sign-in failed.";
       return { ok: false, error: msg };
     }
   }
@@ -1027,6 +989,7 @@
       await refreshUser();
       await loadProfileIntoState();
       await loadOrders();
+      await loadPasskeys();
       return { ok: true };
     } catch (e) {
       return {
@@ -1216,6 +1179,7 @@
     }
     await loadProfileIntoState();
     await loadOrders();
+    await loadPasskeys();
     emit();
   }
 
@@ -1237,6 +1201,7 @@
     loadOrders: loadOrders,
     saveOrder: saveOrder,
     getAuthState: getAuthState,
+    loadPasskeys: loadPasskeys,
     getProfileError: function () {
       return state.profileError;
     },
