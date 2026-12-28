@@ -75,6 +75,5 @@
   window.StoreNotify = {
     sendReceipt: sendReceipt,
     saveOrder: saveOrder,
-    getOrders: readOrders,
   };
 })();

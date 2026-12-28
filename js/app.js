@@ -330,13 +330,25 @@
 
     var activeFilter = "all";
     var searchTerm = "";
+    // Cached per-card view data (rebuilt after updateCards): avoids re-reading
+    // innerText (forces layout) and re-splitting data-category on every key.
+    var cardViews = [];
+
+    function indexCards() {
+      cardViews = Array.from(grid.querySelectorAll(".product-card[data-category]")).map(function (card) {
+        return {
+          el: card,
+          tokens: (card.getAttribute("data-category") || "").split(/\s+/),
+          text: card.textContent.toLowerCase(),
+        };
+      });
+    }
 
     function applyView() {
-      grid.querySelectorAll(".product-card[data-category]").forEach(function (card) {
-        var tokens = (card.getAttribute("data-category") || "").split(/\s+/);
-        var matchesFilter = activeFilter === "all" || tokens.indexOf(activeFilter) !== -1;
-        var matchesSearch = !searchTerm || card.innerText.toLowerCase().indexOf(searchTerm) !== -1;
-        card.style.display = matchesFilter && matchesSearch ? "flex" : "none";
+      cardViews.forEach(function (v) {
+        var matchesFilter = activeFilter === "all" || v.tokens.indexOf(activeFilter) !== -1;
+        var matchesSearch = !searchTerm || v.text.indexOf(searchTerm) !== -1;
+        v.el.style.display = matchesFilter && matchesSearch ? "flex" : "none";
       });
     }
 
@@ -402,7 +414,7 @@
           updateStats(items || []);
           renderComparison(items || []);
           var scoped = (items || []).filter(function (item) {
-            if (scope === "digital" || scope === "free") return item.isDigital;
+            if (scope === "digital") return item.isDigital;
             if (scope === "hardware") return !item.isDigital;
             return true;
           });
@@ -415,6 +427,7 @@
           clearMessage(grid);
           updateCards(grid, scoped, hrefPrefix, pillList);
           wireCards(grid);
+          indexCards();
           applyView();
         })
         .catch(function (err) {

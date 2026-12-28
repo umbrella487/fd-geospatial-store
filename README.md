@@ -41,7 +41,8 @@ A clean, modular web storefront for geospatial software tools, survey equipment,
 │   └── contact.html              # Quote & inquiry page
 └── supabase/
     ├── schema_and_seed.sql       # Catalog schema, RLS policies & seed
-    ├── auth_accounts.sql         # Customer accounts: profiles + orders tables, RLS
+    ├── auth_accounts.sql         # Customer accounts: profiles + orders tables, RLS & grants
+    ├── fix_profile_grants.sql    # One-off patch: grants if the account tables lack them
     ├── product_entry.sql         # Template for adding a product
     └── functions/send-receipt/   # Optional receipt email Edge Function
 ```
@@ -53,7 +54,7 @@ store, not in this repository.
 
 ## Customer accounts setup
 
-1. Run `supabase/auth_accounts.sql` once in the Supabase SQL editor (creates `profiles` and `orders` with Row Level Security).
-2. In Supabase Dashboard → Authentication → Providers: keep **Email** enabled, and enable **Passkeys** (WebAuthn) for passkey sign-in. MFA/TOTP is enabled per-user from the account page (`Add factor`).
+1. Run `supabase/auth_accounts.sql` once in the Supabase SQL editor (creates `profiles` and `orders` with Row Level Security and their GRANTs). If you ran an earlier version of the file, run `supabase/fix_profile_grants.sql` to add the missing grants.
+2. In Supabase Dashboard → Authentication → Providers: keep **Email** enabled, and enable **Passkeys** for passkey sign-in (the storefront uses Supabase's Passkeys API). **MFA/Two-Factor** must be enabled for authenticator-app (TOTP) two-factor; users set it up from the account page.
 3. In Authentication → URL Configuration, set the Site URL to your Netlify domain and add `https://<your-domain>/pages/account.html` to Redirect URLs (used by password-reset emails).
 4. Email confirmation: with “Confirm email” on, new accounts verify a 6-digit code shown on the account page.

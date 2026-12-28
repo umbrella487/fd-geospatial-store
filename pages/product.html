@@ -151,8 +151,12 @@
 
         let catalog;
         try {
-          catalog = await window.loadCatalog({ force: true });
+          // Use the session cache when it is fresh (the listing page usually
+          // just filled it); a forced refetch only happens on retry.
+          catalog = await window.loadCatalog({ force: !!load._retry });
+          load._retry = false;
         } catch (err) {
+          load._retry = true;
           console.error("Failed to load product:", err);
           showMessage("We couldn't load this product", "Please check your connection and try again.", true);
           return;

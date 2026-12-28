@@ -29,9 +29,7 @@
     session: null, // { access_token, refresh_token, expires_at, user }
     user: null, // the Supabase auth user (with .factors)
     profile: emptyProfile(),
-    aal: null, // { currentLevel, nextLevel, ... }
     orders: null, // array once loaded
-    loaded: false,
     verified: false, // true once Supabase has accepted the session (/user answered)
     profileError: null, // last profiles request error (e.g. missing GRANT), shown to the user
     passkeys: [], // cached list from GET /auth/v1/passkeys
@@ -278,7 +276,6 @@
 
   async function loadProfileIntoState() {
     state.profile = await loadProfile();
-    state.loaded = true;
     emit();
   }
 
@@ -1054,9 +1051,6 @@
 
   function getAuthState() {
     return {
-      signedIn: hasSession(),
-      needsMfa: needsMfa(),
-      aal: readAal(),
       passkeys: listPasskeys(),
       totp: totpFactors().map(function (f) {
         return {
@@ -1065,7 +1059,6 @@
         };
       }),
       email: (state.user && state.user.email) || "",
-      userId: (state.user && state.user.id) || "",
     };
   }
 
@@ -1150,7 +1143,6 @@
   async function boot() {
     var s = readSession();
     if (!s) {
-      state.loaded = true;
       emit();
       return;
     }
@@ -1159,7 +1151,6 @@
     if (!s.expires_at || s.expires_at - 60 < now) {
       var ok = await refreshSession();
       if (!ok) {
-        state.loaded = true;
         emit();
         return;
       }
@@ -1168,18 +1159,16 @@
     if (!state.user || !state.verified) {
       // Stored session was rejected: forget it so the sign-in form shows.
       writeSession(null);
-      state.loaded = true;
       emit();
       return;
     }
     if (needsMfa()) {
-      state.loaded = true;
       emit();
       return;
     }
-    await loadProfileIntoState();
-    await loadOrders();
-    await loadPasskeys();
+    // Profile, orders and passkeys are independent — fetch them together
+    // instead of one after another (one round-trip instead of three).
+    await Promise.all([loadProfileIntoState(), loadOrders(), loadPasskeys()]);
     emit();
   }
 
@@ -1191,12 +1180,9 @@
     ready: boot(),
     getProfile: getProfile,
     saveProfile: saveProfile,
-    updateProfile: saveProfile,
     hasAccount: hasAccount,
-    hasSession: hasSession,
     needsMfa: needsMfa,
     initials: initials,
-    displayName: displayName,
     getOrders: getOrders,
     loadOrders: loadOrders,
     saveOrder: saveOrder,
@@ -1215,7 +1201,6 @@
     completeRecovery: completeRecovery,
     changePassword: changePassword,
     // passkeys
-    listPasskeys: listPasskeys,
     registerPasskey: registerPasskey,
     removePasskey: removePasskey,
     signInWithPasskey: signInWithPasskey,
