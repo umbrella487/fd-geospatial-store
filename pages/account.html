@@ -362,6 +362,7 @@
           var p = A.getProfile();
           var orders = A.getOrders();
           var st = A.getAuthState();
+          var profileError = A.getProfileError ? A.getProfileError() : null;
           var since = orders.length ? orders[orders.length - 1].date : null;
 
           root.innerHTML =
@@ -385,6 +386,11 @@
                     "<h2>Profile &amp; delivery details</h2>" +
                     "<p>Saved to your account — your checkout fills these in automatically.</p>" +
                   "</div>" +
+                  (profileError
+                    ? '<div class="checkout-alert is-error" style="margin-bottom:14px;"><strong>Your saved profile could not be loaded:</strong> ' +
+                      esc(profileError) +
+                      '<div style="margin-top:4px;font-size:12px;opacity:0.85;">If this says “permission denied”, run supabase/fix_profile_grants.sql in the Supabase SQL editor, then reload this page.</div></div>'
+                    : "") +
                   '<form id="profileForm" novalidate>' +
                     '<div class="form-group"><label for="accFullName">Full Name *</label>' +
                     '<input type="text" id="accFullName" class="form-control" value="' + esc(p.fullName) + '" placeholder="Kwame Mensah" autocomplete="name" maxlength="120" /></div>' +

@@ -131,3 +131,15 @@ create policy "Users insert own orders"
 
 -- No update/delete policies on orders: customers cannot alter or erase
 -- order history from the browser (admin/service role only).
+
+-- --- Table privileges -------------------------------------------------------
+-- RLS policies only decide WHICH rows a role sees; the role also needs GRANTs
+-- on the table itself. Without these PostgREST answers
+--   42501 permission denied for table profiles
+-- and the account page shows an empty profile even though the row exists.
+-- Anonymous access is never granted (RLS already blocks it).
+grant usage on schema public to anon, authenticated;
+
+grant select, insert, update on public.profiles to authenticated;
+
+grant select, insert on public.orders to authenticated;

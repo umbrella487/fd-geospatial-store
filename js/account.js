@@ -32,6 +32,7 @@
     orders: null, // array once loaded
     loaded: false,
     verified: false, // true once Supabase has accepted the session (/user answered)
+    profileError: null, // last profiles request error (e.g. missing GRANT), shown to the user
   };
 
   function emptyProfile() {
@@ -263,8 +264,13 @@
       var rows = await rest(
         "profiles?id=eq." + encodeURIComponent(state.user.id) + "&select=*",
       );
+      state.profileError = null;
       if (rows && rows.length) return profileFromRow(rows[0], state.user);
-    } catch (_) {}
+    } catch (e) {
+      // Keep the technical cause (401/500/permission denied) so the page can
+      // tell the owner what to fix instead of silently showing blank fields.
+      state.profileError = (e && e.message) || "profile request failed";
+    }
     return emptyProfile();
   }
 
@@ -344,6 +350,7 @@
         body: profileToRow(state.user.id, merged),
       });
       state.profile = profileFromRow(merged, state.user);
+      state.profileError = null;
       emit();
       return { ok: true, profile: state.profile };
     } catch (e) {
@@ -1230,6 +1237,9 @@
     loadOrders: loadOrders,
     saveOrder: saveOrder,
     getAuthState: getAuthState,
+    getProfileError: function () {
+      return state.profileError;
+    },
     // auth
     signUp: signUp,
     signIn: signIn,
