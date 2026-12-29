@@ -152,6 +152,44 @@
     return (state.momoSameAsPhone ? c.phone : c.momoNumber).trim();
   }
 
+  // Ghana Mobile Money network from the number's prefix. Mobile numbers are
+  // 0XX XXX XXXX (or +233 XX XXX XXXX); the 024/054/055/059 etc. prefixes
+  // identify the network. Returns "mtn_momo" | "telecel_cash" | "at_money" | null.
+  function momoNetworkOf(number) {
+    var digits = String(number || "").replace(/\D/g, "");
+    if (digits.indexOf("233") === 0) digits = "0" + digits.slice(3);
+    var m = digits.match(/^0(\d{2})/);
+    if (!m) return null;
+    var prefix = m[1];
+    // MTN: 024, 054, 055, 059  |  Telecel: 020, 050  |  AirtelTigo: 026, 056, 027, 057
+    if (["24", "54", "55", "59"].indexOf(prefix) !== -1) return "mtn_momo";
+    if (["20", "50"].indexOf(prefix) !== -1) return "telecel_cash";
+    if (["26", "56", "27", "57"].indexOf(prefix) !== -1) return "at_money";
+    return null;
+  }
+
+  var MOMO_LABEL = {
+    mtn_momo: "MTN Mobile Money",
+    telecel_cash: "Telecel Cash",
+    at_money: "AT Money",
+  };
+
+  // If the user says "use my telephone number" but that number belongs to a
+  // different network than the selected wallet, a MoMo prompt would never
+  // arrive — return a message telling them what to do instead.
+  function momoNetworkMismatch() {
+    if (!state.momoSameAsPhone) return null;
+    var selected = state.paymentMethod;
+    if (!MOMO_LABEL[selected]) return null;
+    var detected = momoNetworkOf(state.customer.phone);
+    if (!detected || detected === selected) return null;
+    return (
+      "Your telephone number looks like a " + MOMO_LABEL[detected] + " number, but " + MOMO_LABEL[selected] +
+      " is selected. Turn off \"Use my telephone number for payment\" and enter a " + MOMO_LABEL[selected] +
+      " number, or switch to " + MOMO_LABEL[detected] + "."
+    );
+  }
+
   function validate(summary) {
     if (!summary.items.length) return "Your cart is empty.";
     var c = state.customer;
@@ -163,9 +201,11 @@
     if (summary.hasPhysical && !c.address.trim()) {
       return "Delivery address is required for physical equipment.";
     }
-    if ((state.paymentMethod === "mtn_momo" || state.paymentMethod === "telecel_cash") && !effectiveMomoNumber()) {
+    if ((state.paymentMethod === "mtn_momo" || state.paymentMethod === "telecel_cash" || state.paymentMethod === "at_money") && !effectiveMomoNumber()) {
       return "Please enter the Mobile Money number to prompt.";
     }
+    var mismatch = momoNetworkMismatch();
+    if (mismatch) return mismatch;
     return null;
   }
 
@@ -358,7 +398,7 @@
       : "Delivery Address (Optional for digital solutions)";
 
     var pm = state.paymentMethod;
-    var isMomo = pm === "mtn_momo" || pm === "telecel_cash";
+    var isMomo = pm === "mtn_momo" || pm === "telecel_cash" || pm === "at_money";
 
     var signedIn = !!(window.StoreAccount && window.StoreAccount.hasAccount());
     var accountBoxHtml = window.StoreAccount
@@ -376,6 +416,7 @@
     var PAY_LOGO = {
       mtn_momo: "imgs/payment/mtn-momo.svg",
       telecel_cash: "imgs/payment/telecel-cash.svg",
+      at_money: "imgs/payment/at-money.svg",
       visa: "imgs/payment/visa.svg",
       mastercard: "imgs/payment/mastercard.svg",
     };
@@ -411,9 +452,10 @@
       '<section class="checkout-section">' +
         '<h3>C. Payment Options</h3>' +
         '<div class="payment-group-label">Mobile Money</div>' +
-        '<div class="payment-grid">' +
+        '<div class="payment-grid payment-grid-3">' +
           paymentButton("mtn_momo", "MTN Mobile Money") +
           paymentButton("telecel_cash", "Telecel Cash") +
+          paymentButton("at_money", "AT Money") +
         '</div>' +
         '<div class="payment-group-label" style="margin-top:10px;">Bank Cards</div>' +
         '<div class="payment-grid">' +
@@ -431,14 +473,20 @@
             (state.momoSameAsPhone
               ? '<div class="momo-using-phone" id="momoUsingPhone">' +
                   (c.phone.trim()
-                    ? 'Mobile Money prompt will be sent to <strong>' + esc(c.phone.trim()) + '</strong>'
+                    ? 'Mobile Money prompt will be sent to <strong>' + esc(c.phone.trim()) + '</strong>' +
+                      (momoNetworkOf(c.phone) && momoNetworkOf(c.phone) !== pm
+                        ? ' <span class="momo-network">(' + esc(MOMO_LABEL[momoNetworkOf(c.phone)]) + ')</span>'
+                        : '')
                     : 'Enter your telephone number above and the prompt will be sent there.') +
-                '</div>'
-              : '<div class="form-group" style="margin-top:12px;"><label>Mobile Money Number *</label><input type="tel" class="form-control" data-field="momoNumber" value="' + esc(c.momoNumber) + '" placeholder="024 / 055 / 020 number" /></div>')
+                '</div>' +
+                (momoNetworkMismatch()
+                  ? '<div class="momo-warn" id="momoWarn" role="alert">' + esc(momoNetworkMismatch()) + '</div>'
+                  : '')
+              : '<div class="form-group" style="margin-top:12px;"><label>Mobile Money Number *</label><input type="tel" class="form-control" data-field="momoNumber" value="' + esc(c.momoNumber) + '" placeholder="024 / 055 / 020 / 026 number" /></div>')
           : '<div class="pay-note" style="margin-top:12px;">You will be redirected to a PCI-compliant card checkout prompt. Card numbers are never stored in this browser.</div>') +
       '</section>';
 
-    var payDisabled = state.submitting || !summary.items.length;
+    var payDisabled = state.submitting || !summary.items.length || !!momoNetworkMismatch();
     footerEl.innerHTML =
       '<button type="button" id="checkoutPayBtn" class="btn btn-primary checkout-pay-btn" ' + (payDisabled ? "disabled" : "") + '>' +
         (state.submitting ? "Processing Payment\u2026" : "Pay (" + esc(fmt(summary.grandTotal)) + ")") +
@@ -476,12 +524,32 @@
         state.customer[field] = inp.value;
         if (field === "phone") {
           var hint = document.getElementById("momoUsingPhone");
+          var network = momoNetworkOf(inp.value);
           if (hint) {
             var p = inp.value.trim();
             hint.innerHTML = p
-              ? 'Mobile Money prompt will be sent to <strong>' + esc(p) + '</strong>'
+              ? 'Mobile Money prompt will be sent to <strong>' + esc(p) + '</strong>' +
+                (network && network !== pm ? ' <span class="momo-network">(' + esc(MOMO_LABEL[network]) + ')</span>' : '')
               : 'Enter your telephone number above and the prompt will be sent there.';
           }
+          // Show/hide the network-mismatch warning live as the user types.
+          var warn = document.getElementById("momoWarn");
+          var mismatch = momoNetworkMismatch();
+          if (mismatch) {
+            if (!warn) {
+              warn = document.createElement("div");
+              warn.id = "momoWarn";
+              warn.className = "momo-warn";
+              warn.setAttribute("role", "alert");
+              var phoneGroup = bodyEl.querySelector('[data-field="phone"]');
+              if (phoneGroup && phoneGroup.parentNode) phoneGroup.parentNode.appendChild(warn);
+            }
+            warn.textContent = mismatch;
+          } else if (warn) {
+            warn.remove();
+          }
+          var payBtnNow = document.getElementById("checkoutPayBtn");
+          if (payBtnNow && !state.submitting) payBtnNow.disabled = !!mismatch || !window.StoreCart.getSummary().items.length;
         }
       });
     });
@@ -494,7 +562,18 @@
     }
     bodyEl.querySelectorAll("[data-pay]").forEach(function (btn) {
       btn.addEventListener("click", function () {
-        state.paymentMethod = btn.getAttribute("data-pay");
+        var next = btn.getAttribute("data-pay");
+        state.paymentMethod = next;
+        // Picking a MoMo wallet that doesn't match the telephone number's
+        // network: switch off "use my telephone number" and offer the phone
+        // number as a starting point for the wallet number instead.
+        if (MOMO_LABEL[next] && state.momoSameAsPhone) {
+          var detected = momoNetworkOf(state.customer.phone);
+          if (detected && detected !== next) {
+            state.momoSameAsPhone = false;
+            if (!state.customer.momoNumber) state.customer.momoNumber = state.customer.phone.trim();
+          }
+        }
         render();
       });
     });

@@ -65,6 +65,7 @@
         var PAYMENT_LOGOS = {
           mtn_momo: { src: "../imgs/payment/mtn-momo.svg", label: "MTN Mobile Money" },
           telecel_cash: { src: "../imgs/payment/telecel-cash.svg", label: "Telecel Cash" },
+          at_money: { src: "../imgs/payment/at-money.svg", label: "AT Money" },
           visa: { src: "../imgs/payment/visa.svg", label: "Visa" },
           mastercard: { src: "../imgs/payment/mastercard.svg", label: "Mastercard" },
         };
@@ -615,7 +616,7 @@
         }
 
         function renderPaymentLogos() {
-          var keys = ["mtn_momo", "telecel_cash", "visa", "mastercard"];
+          var keys = ["mtn_momo", "telecel_cash", "at_money", "visa", "mastercard"];
           return (
             '<div class="payment-logo-grid">' +
             keys.map(function (k) {

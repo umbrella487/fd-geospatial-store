@@ -78,6 +78,7 @@ function isValidEmail(value: string): boolean {
 const METHOD_LABELS: Record<string, string> = {
   mtn_momo: "MTN Mobile Money",
   telecel_cash: "Telecel Cash",
+  at_money: "AT Money",
   visa: "Visa",
   mastercard: "Mastercard",
 };
