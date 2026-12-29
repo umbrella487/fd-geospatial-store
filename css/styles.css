@@ -1198,20 +1198,20 @@ a {
 .pay-method-logo { height: 18px; width: auto; display: inline-block; }
 
 /* Payment option images */
-.payment-logo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.payment-logo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .payment-logo-tile {
-  display: flex; flex-direction: column; align-items: center; gap: 6px;
-  border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px 10px; background: #fafafa;
-  font-size: 12px; font-weight: 600; color: #374151; text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  border: 1px solid #e5e7eb; border-radius: 8px; padding: 6px; background: #fafafa;
+  font-size: 11px; font-weight: 600; color: #374151; text-align: center;
 }
-.payment-logo-tile img { width: 100%; max-width: 128px; height: auto; display: block; }
+.payment-logo-tile img { width: 100%; max-width: 84px; height: auto; display: block; }
 
 /* Checkout payment tiles with logos */
 .pay-option {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
-  padding: 10px 8px; min-height: 74px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  padding: 6px 5px; min-height: 46px;
 }
-.pay-option-logo { width: 100%; max-width: 120px; height: auto; display: block; pointer-events: none; }
+.pay-option-logo { width: 100%; max-width: 76px; height: auto; display: block; pointer-events: none; }
 .pay-option.active { border-color: #0067c0; background: #eef4fb; color: #0067c0; box-shadow: 0 0 0 1px #0067c0 inset; }
 
 /* Checkout account banner */
