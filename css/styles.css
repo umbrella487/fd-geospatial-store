@@ -501,6 +501,9 @@ a {
   text-transform: uppercase; letter-spacing: 0.04em;
 }
 .order-tag-preorder { background: #fef3c7; color: #b45309; }
+.order-tag-paid { background: #dcfce7; color: #15803d; }
+.order-tag-failed { background: #fee2e2; color: #b91c1c; }
+.order-tag-pending { background: #e0f2fe; color: #0369a1; }
 
 .page-card {
   background: var(--surface-solid);

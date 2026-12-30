@@ -19,6 +19,9 @@ window.SUPABASE_CONFIG = {
   // Leave empty and the success screen just shows the download link inline.
   mailEndpoint: "",
   mailAnonKey: "",
+  // Paystack PUBLIC key only (safe in the browser). The SECRET key lives in a
+  // Netlify environment variable (PAYSTACK_SECRET_KEY) and is never here.
+  paystackPublicKey: "pk_test_46ee573662e5518a277e41e296bb9e3b93da876c",
 };
 
 // --- Maintenance mode guard -----------------------------------------------
@@ -33,9 +36,9 @@ if (window.SUPABASE_CONFIG.maintenance === true) {
   }
 }
 
-// v4: fetch includes archived products (for direct links) and the new
+// v5: fetch includes archived products (for direct links) and the new
 // status labels (free / premium / pre_order).
-const CATALOG_CACHE_KEY = "catalog_cache_v4";
+const CATALOG_CACHE_KEY = "catalog_cache_v5";
 
 // Normalise Supabase rows (snake_case columns) into the single shape the UI
 // expects. camelCase keys are still accepted so either column style works.
@@ -58,6 +61,14 @@ function normalizeProduct(r) {
       : r.fulfillment_type === "digital" ||
         (r.action && r.action.type === "download");
 
+  // Premium software download URLs are NOT public: they live in the
+  // service-role-only product_downloads table and are released only by
+  // /api/paystack-download for a PAID order. Strip any URL the public
+  // catalogue row might still carry for premium software (defence in depth).
+  const status = r.status || "in_stock";
+  const paidSoftware = isDigital && (status === "premium" || (status === "in_stock" && Number(r.price) > 0));
+  const publicDownloadUrl = paidSoftware ? "" : (r.download_url || (r.action && r.action.url) || "");
+
   return {
     id: r.id,
     name: r.name,
@@ -66,7 +77,7 @@ function normalizeProduct(r) {
     originalPrice: originalPrice && originalPrice > (price || 0) ? originalPrice : null,
     discountPercent: discountPercent && discountPercent > 0 ? discountPercent : null,
     isDigital,
-    downloadUrl: r.download_url || (r.action && r.action.url) || "",
+    downloadUrl: publicDownloadUrl,
     currency: r.currency || "GHS",
     summary: r.summary,
     // Status values: software -> free | premium | archived ;
@@ -74,7 +85,7 @@ function normalizeProduct(r) {
     // Must stay raw in the session cache: the cache key is bumped when the
     // rule changes so stale cached rows (e.g. old 'in_stock' software) do not
     // outlive a deploy.
-    status: r.status || "in_stock",
+    status: status,
     stock_qty: r.stock_qty ?? 1,
     tag: r.tag,
     icon: r.icon,
@@ -201,7 +212,9 @@ function assembleProducts(tables) {
     const action = {
       type: page.action_type || "quote",
       label: page.action_label || "Request Quote",
-      url: page.action_url || "",
+      // Premium software keeps its download URL server-side only (see
+      // product_downloads + /api/paystack-download). Free tools keep theirs.
+      url: (p.status === "premium" || (p.isDigital && p.status === "in_stock" && Number(p.price) > 0)) ? "" : (page.action_url || ""),
     };
 
     return {

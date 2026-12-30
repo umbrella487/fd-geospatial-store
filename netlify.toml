@@ -2,6 +2,42 @@
 [build]
   publish = "."
 
+# Serverless functions for Paystack (initialize / verify / webhook / download).
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# Paystack calls the webhook itself (no browser origin); keep it reachable.
+[[headers]]
+  for = "/api/*"
+  [headers.values]
+    Cache-Control = "no-store"
+
+# Friendly /api/<name> paths -> Netlify Functions.
+[[redirects]]
+  from = "/api/paystack-initialize"
+  to = "/.netlify/functions/paystack-initialize"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/paystack-verify"
+  to = "/.netlify/functions/paystack-verify"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/paystack-webhook"
+  to = "/.netlify/functions/paystack-webhook"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/paystack-download"
+  to = "/.netlify/functions/paystack-download"
+  status = 200
+  force = true
+
 # Cache static assets. Filenames are not fingerprinted (styles.css, app.js),
 # so a long max-age means a deploy is not visible until the cache expires —
 # a hard refresh would be needed. Use max-age=0 + must-revalidate instead:

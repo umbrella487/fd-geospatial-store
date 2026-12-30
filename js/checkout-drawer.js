@@ -201,12 +201,17 @@
     if (summary.hasPhysical && !c.address.trim()) {
       return "Delivery address is required for physical equipment.";
     }
-    if ((state.paymentMethod === "mtn_momo" || state.paymentMethod === "telecel_cash" || state.paymentMethod === "at_money") && !effectiveMomoNumber()) {
-      return "Please enter the Mobile Money number to prompt.";
-    }
-    var mismatch = momoNetworkMismatch();
-    if (mismatch) return mismatch;
+    // Mobile Money numbers are typed in Paystack's own popup; the prefilled
+    // number above is a hint only (a network mismatch shows a warning, it does
+    // not block payment).
     return null;
+  }
+
+  // Checkout payment method -> Paystack channel. Visa/Mastercard are "card";
+  // the three Mobile Money wallets all go through Paystack's "mobile_money"
+  // channel (Paystack's popup handles MTN / Telecel / AT inside it).
+  function paystackChannel() {
+    return state.paymentMethod === "visa" || state.paymentMethod === "mastercard" ? "card" : "mobile_money";
   }
 
   async function processPayment(summary) {
@@ -216,38 +221,103 @@
       render();
       return;
     }
+    if (!window.StorePaystack) {
+      state.feedback = { type: "error", message: "Payment is not configured. Please try again later." };
+      render();
+      return;
+    }
 
     state.submitting = true;
     state.feedback = null;
     render();
 
-    try {
-      await new Promise(function (resolve) { setTimeout(resolve, 900); });
-      var orderRef = "FD-" + Date.now().toString(36).toUpperCase();
-      var digitalItems = summary.items.filter(function (i) { return i.isDigital; });
-      var email = state.customer.email.trim();
-      var totalLabel = window.StoreCart.formatMoney(summary.grandTotal, summary.currency);
+    var email = state.customer.email.trim();
+    var hasPhysical = summary.hasPhysical;
+    var digitalItems = summary.items.filter(function (i) { return i.isDigital; });
 
+    try {
+      // 1) Server creates the PENDING order from Supabase prices + stock and
+      //    initialises the Paystack transaction. The browser sends only ids,
+      //    quantities and customer details — never a price or amount.
+      var authToken = null;
+      if (window.StoreAccount && window.StoreAccount.hasAccount && window.StoreAccount.hasAccount()) {
+        authToken = window.StoreAccount.getAccessToken ? window.StoreAccount.getAccessToken() : null;
+      }
+      var init = await window.StorePaystack.initialize({
+        items: summary.items.map(function (i) { return { id: i.id, qty: i.qty }; }),
+        customer: {
+          name: state.customer.fullName.trim(),
+          email: email,
+          phone: state.customer.phone.trim(),
+          address: hasPhysical ? state.customer.address.trim() : "",
+          notes: state.customer.notes.trim(),
+        },
+        channel: paystackChannel(),
+      }, authToken);
+
+      if (!init || !init.ok) {
+        // Out of stock / archived / price changed after adding to cart
+        if (init && init.unavailable && init.unavailable.length) {
+          init.unavailable.forEach(function (u) { if (u.id) window.StoreCart.removeItem(u.id); });
+        }
+        state.feedback = { type: "error", message: (init && init.error) || "Could not start the payment. Please try again." };
+        return;
+      }
+
+      var reference = init.reference;
+      var totalLabel = init.totalLabel || window.StoreCart.formatMoney(summary.grandTotal, summary.currency);
+
+      // 2) Open the Paystack popup on the server-created transaction. No card
+      //    number or MoMo PIN is ever typed into this site.
+      var outcome = await new Promise(function (resolve) {
+        window.StorePaystack.openPopup(reference, init.access_code, {
+          onSuccess: function (ref) { resolve({ state: "success", reference: ref || reference }); },
+          onCancel: function () { resolve({ state: "cancel" }); },
+          onError: function (msg) { resolve({ state: "error", message: msg }); },
+        });
+      });
+
+      if (outcome.state === "cancel") {
+        state.feedback = { type: "error", message: "Payment cancelled — your cart is saved. You can try again when ready." };
+        return;
+      }
+      if (outcome.state === "error") {
+        state.feedback = { type: "error", message: outcome.message || "Payment was not completed." };
+        return;
+      }
+
+      // 3) Verify on the server (status, amount, currency). Only a verified
+      //    payment marks the order paid and releases premium downloads.
+      var verified = await window.StorePaystack.verify(outcome.reference || reference);
+      if (!verified || verified.status !== "paid") {
+        state.feedback = {
+          type: "error",
+          message: (verified && verified.error) || "Your payment could not be confirmed yet. If you were charged, contact support with reference " + reference + ".",
+        };
+        return;
+      }
+
+      // Paid: record locally for the account, show the receipt + downloads.
+      var orderRef = verified.orderRef || reference;
       var order = {
         orderRef: orderRef,
         to: email,
         name: state.customer.fullName.trim(),
         phone: state.customer.phone.trim(),
         momoNumber: effectiveMomoNumber(),
-        address: summary.hasPhysical ? state.customer.address.trim() : "",
+        address: hasPhysical ? state.customer.address.trim() : "",
         notes: state.customer.notes.trim(),
         totalLabel: totalLabel,
         method: state.paymentMethod,
-        hasPhysical: summary.hasPhysical,
+        hasPhysical: hasPhysical,
         items: summary.items.map(function (i) {
           return { name: i.name, qty: i.qty, isDigital: i.isDigital, downloadUrl: i.downloadUrl || "", preOrder: !!i.preOrder };
         }),
       };
       if (window.StoreNotify) window.StoreNotify.saveOrder(order);
 
-      // Persist the checkout details to the signed-in account (RLS: the user's
-      // session token authorises the write) and record the order so it shows
-      // in the account's order history.
+      // Save the profile details to the signed-in account (the ORDER itself
+      // was already written by the server; saveOrder is a no-op there now).
       var savedToAccount = false;
       if (window.StoreAccount && window.StoreAccount.hasAccount()) {
         var profileRes = await window.StoreAccount.saveProfile({
@@ -259,16 +329,15 @@
           momoSameAsPhone: state.momoSameAsPhone,
         });
         savedToAccount = !!(profileRes && profileRes.ok);
-        await window.StoreAccount.saveOrder(
-          Object.assign({}, order, { total: summary.grandTotal, currency: summary.currency })
-        );
+        if (window.StoreAccount.loadOrders) window.StoreAccount.loadOrders();
       }
 
-      // Email delivery is only real when a mail endpoint is configured.
-      var delivery = (window.StoreNotify && digitalItems.length)
+      // Digital downloads: only the PAID fulfilment from the server.
+      var paidDigital = (verified.fulfilment || []).filter(function (f) { return f.download_url; });
+      var delivery = (window.StoreNotify && paidDigital.length)
         ? await window.StoreNotify.sendReceipt({
             ...order,
-            items: digitalItems.map(function (i) { return { name: i.name, downloadUrl: i.downloadUrl || "" }; }),
+            items: paidDigital.map(function (d) { return { name: d.name, downloadUrl: (window.StorePaystack ? window.StorePaystack.downloadUrl(reference, d.product_id) : d.download_url) }; }),
           })
         : { sent: false, reason: "no-provider" };
 
@@ -277,15 +346,11 @@
       if (hasPreOrder) {
         message += " Your pre-order is recorded \u2014 we will contact you on " + email + " when the item is ready to dispatch.";
       } else if (digitalItems.length) {
-        message += delivery.sent
-          ? " Download link sent to " + email + "."
-          : " Your download is available below.";
+        message += delivery.sent ? " Download link sent to " + email + "." : " Your download is available below.";
       } else {
         message += " We will contact you on " + email + " about dispatch.";
       }
-      if (savedToAccount) {
-        message += " Your details are saved to your account for faster checkout next time.";
-      }
+      if (savedToAccount) message += " Your details are saved to your account for faster checkout next time.";
 
       state.feedback = {
         type: "success",
@@ -294,10 +359,11 @@
         email: email,
         receipt: {
           orderRef: orderRef,
+          reference: reference,
           totalLabel: totalLabel,
           method: state.paymentMethod,
-          digitalItems: delivery.sent ? [] : digitalItems,
-          hasPhysical: summary.hasPhysical,
+          digitalItems: paidDigital,
+          hasPhysical: hasPhysical,
         },
       };
       window.StoreCart.clearCart();
@@ -338,7 +404,12 @@
           (isOk && state.feedback.receipt && state.feedback.receipt.digitalItems.length
             ? '<div style="margin-top:8px;"><strong>Digital Downloads:</strong><ul style="margin:4px 0 0 18px;">' +
               state.feedback.receipt.digitalItems.map(function (d) {
-                return '<li>' + esc(d.name) + (d.downloadUrl ? ' &mdash; <a href="' + esc(d.downloadUrl) + '" target="_blank" rel="noopener">Download Link</a>' : ' (no download URL on file \u2014 contact support)') + '</li>';
+                // Server-gated URL: /api/paystack-download only releases the file
+                // when the order is paid and contains this product.
+                var href = window.StorePaystack && state.feedback.receipt.reference
+                  ? window.StorePaystack.downloadUrl(state.feedback.receipt.reference, d.product_id)
+                  : "";
+                return '<li>' + esc(d.name) + (href ? ' &mdash; <a href="' + esc(href) + '" target="_blank" rel="noopener">Download Link</a>' : ' (no download URL on file \u2014 contact support)') + '</li>';
               }).join("") + '</ul></div>'
             : "") +
         '</div>';
@@ -477,20 +548,24 @@
             (state.momoSameAsPhone
               ? '<div class="momo-using-phone" id="momoUsingPhone">' +
                   (c.phone.trim()
-                    ? 'Mobile Money prompt will be sent to <strong>' + esc(c.phone.trim()) + '</strong>' +
+                    ? 'Your telephone number <strong>' + esc(c.phone.trim()) + '</strong> will be shown as the Mobile Money number in the Paystack prompt' +
                       (momoNetworkOf(c.phone) && momoNetworkOf(c.phone) !== pm
                         ? ' <span class="momo-network">(' + esc(MOMO_LABEL[momoNetworkOf(c.phone)]) + ')</span>'
                         : '')
-                    : 'Enter your telephone number above and the prompt will be sent there.') +
+                    : 'Enter your telephone number above — it will be shown as the Mobile Money number in the Paystack prompt.') +
                 '</div>' +
                 (momoNetworkMismatch()
                   ? '<div class="momo-warn" id="momoWarn" role="alert">' + esc(momoNetworkMismatch()) + '</div>'
                   : '')
-              : '<div class="form-group" style="margin-top:12px;"><label>Mobile Money Number *</label><input type="tel" class="form-control" data-field="momoNumber" value="' + esc(c.momoNumber) + '" placeholder="024 / 055 / 020 / 026 number" /></div>')
+              : '<div class="form-group" style="margin-top:12px;"><label>Mobile Money Number *</label><input type="tel" class="form-control" data-field="momoNumber" value="' + esc(c.momoNumber) + '" placeholder="024 / 055 / 020 / 026 number" /></div>') +
+            '<div class="pay-note" style="margin-top:12px;">You will confirm the Mobile Money payment in Paystack\u2019s secure prompt. Your MoMo PIN is never entered on this site.</div>'
           : '<div class="pay-note" style="margin-top:12px;">You will be redirected to a PCI-compliant card checkout prompt. Card numbers are never stored in this browser.</div>') +
       '</section>';
 
-    var payDisabled = state.submitting || !summary.items.length || !!momoNetworkMismatch();
+    // The Paystack popup asks for the Mobile Money number itself, so the
+    // number above is only a hint/prefill — a network mismatch warns but
+    // does not block payment.
+    var payDisabled = state.submitting || !summary.items.length;
     footerEl.innerHTML =
       '<button type="button" id="checkoutPayBtn" class="btn btn-primary checkout-pay-btn" ' + (payDisabled ? "disabled" : "") + '>' +
         (state.submitting ? "Processing Payment\u2026" : "Pay (" + esc(fmt(summary.grandTotal)) + ")") +
@@ -532,9 +607,9 @@
           if (hint) {
             var p = inp.value.trim();
             hint.innerHTML = p
-              ? 'Mobile Money prompt will be sent to <strong>' + esc(p) + '</strong>' +
+              ? 'Your telephone number <strong>' + esc(p) + '</strong> will be shown as the Mobile Money number in the Paystack prompt' +
                 (network && network !== pm ? ' <span class="momo-network">(' + esc(MOMO_LABEL[network]) + ')</span>' : '')
-              : 'Enter your telephone number above and the prompt will be sent there.';
+              : 'Enter your telephone number above — it will be shown as the Mobile Money number in the Paystack prompt.';
           }
           // Show/hide the network-mismatch warning live as the user types.
           var warn = document.getElementById("momoWarn");
@@ -553,7 +628,7 @@
             warn.remove();
           }
           var payBtnNow = document.getElementById("checkoutPayBtn");
-          if (payBtnNow && !state.submitting) payBtnNow.disabled = !!mismatch || !window.StoreCart.getSummary().items.length;
+          if (payBtnNow && !state.submitting) payBtnNow.disabled = !window.StoreCart.getSummary().items.length;
         }
       });
     });
