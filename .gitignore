@@ -1,6 +1,11 @@
 # Local tooling / scratch files
 node_modules/
 
+# Environment files — real secrets live in .env, never commit it
+.env
+.env.*
+!.env.example
+
 # Temporary QA and dev helper scripts
 .tmp-*
 .tmp*
