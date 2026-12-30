@@ -53,6 +53,7 @@
     <script src="../js/supabase-config.js"></script>
     <script src="../js/cart.js"></script>
     <script src="../js/notify.js"></script>
+  <script src="../js/paystack.js"></script>
     <script src="../js/account.js"></script>
     <script src="../js/checkout-drawer.js"></script>
     <script src="../js/app.js"></script>
@@ -587,20 +588,31 @@
           return (
             '<div class="order-list">' +
             orders.map(function (o) {
+              var status = o.status || "paid";
+              var statusTag = status === "paid"
+                ? '<span class="order-tag order-tag-paid">Paid</span>'
+                : status === "failed"
+                  ? '<span class="order-tag order-tag-failed">Failed</span>'
+                  : '<span class="order-tag order-tag-pending">Pending payment</span>';
               var items = (o.items || []).map(function (i) {
+                // Downloads are only offered for a PAID order, and the file is
+                // served by /api/paystack-download (it re-checks the order).
+                var dlHref = i.isDigital && status === "paid" && o.reference && i.productId && window.StorePaystack
+                  ? window.StorePaystack.downloadUrl(o.reference, i.productId)
+                  : "";
                 return (
                   "<li>" + esc(i.name) +
                   (i.qty ? ' <span class="order-qty">&times;' + esc(i.qty) + "</span>" : "") +
                   (i.isDigital ? ' <span class="order-tag">Digital</span>' : "") +
                   (i.preOrder ? ' <span class="order-tag order-tag-preorder">Pre-Order</span>' : "") +
-                  (i.downloadUrl ? ' &mdash; <a href="' + esc(i.downloadUrl) + '" target="_blank" rel="noopener">Download</a>' : "") +
+                  (dlHref ? ' &mdash; <a href="' + esc(dlHref) + '" target="_blank" rel="noopener">Download</a>' : "") +
                   "</li>"
                 );
               }).join("");
               return (
                 '<article class="order-card">' +
                   '<div class="order-card-head">' +
-                    "<div><strong>" + esc(o.orderRef || "Order") + "</strong>" +
+                    "<div><strong>" + esc(o.orderRef || "Order") + "</strong> " + statusTag +
                     '<div class="order-date">' + esc(o.date || "") + "</div></div>" +
                     '<div class="order-total">' + esc(o.totalLabel || "") + "</div>" +
                   "</div>" +

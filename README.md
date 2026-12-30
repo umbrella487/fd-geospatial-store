@@ -59,3 +59,23 @@ store, not in this repository.
 2. In Supabase Dashboard → Authentication → Providers: keep **Email** enabled, and enable **Passkeys** for passkey sign-in (the storefront uses Supabase's Passkeys API). **MFA/Two-Factor** must be enabled for authenticator-app (TOTP) two-factor; users set it up from the account page.
 3. In Authentication → URL Configuration, set the Site URL to your Netlify domain and add `https://<your-domain>/pages/account.html` to Redirect URLs (used by password-reset emails).
 4. Email confirmation: with “Confirm email” on, new accounts verify a 6-digit code shown on the account page.
+
+## Payments (Paystack)
+
+1. Run `supabase/paystack_orders.sql` once in the Supabase SQL editor (adds `paystack_reference`,
+   `status` pending/paid/failed, the `paystack_events` idempotency table and the service-role-only
+   `product_downloads` table; moves premium download URLs out of the public catalogue).
+2. Set these **Netlify environment variables** (Site configuration → Environment variables):
+   - `PAYSTACK_SECRET_KEY` — the Paystack secret key (`sk_test_…` for test mode). Never commit it.
+   - `SUPABASE_URL` — the Supabase project URL.
+   - `SUPABASE_SERVICE_ROLE_KEY` — the Supabase service role key (server-only).
+   - `SUPABASE_PUBLISHABLE_KEY` — the publishable key (used to resolve a signed-in user from the token).
+3. The **public** Paystack key goes in `js/supabase-config.js` → `paystackPublicKey` (`pk_test_…`).
+4. Netlify Functions in `netlify/functions/`:
+   - `POST /api/paystack-initialize` — recalculates the total from Supabase prices/stock, creates a
+     pending order, initialises the Paystack transaction (GHS, pesewas).
+   - `POST /api/paystack-verify` — verifies status/amount/currency before marking the order paid.
+   - `POST /api/paystack-webhook` — validates `x-paystack-signature` (HMAC-SHA512) and ignores
+     duplicate events (`paystack_events`). Add the URL in Paystack → Settings → API & Webhooks.
+   - `GET /api/paystack-download?ref=…&product=…` — releases a premium download only for a paid order.
+5. Paystack test cards / MoMo numbers: https://paystack.com/docs/payments/test-payments/

@@ -304,17 +304,24 @@
   }
 
   function normalizeOrderRow(r) {
+    var status = r.status || "paid";
     return {
       orderRef: r.order_ref || "",
+      reference: r.paystack_reference || "",
+      status: status,
+      paid: status === "paid",
       date: (r.created_at || "").slice(0, 10),
       totalLabel: r.total_label || "",
       method: r.payment_method || "",
       address: r.address || "",
       items: (r.items || []).map(function (i) {
         return {
+          productId: i.product_id || "",
           name: i.name,
           qty: i.qty,
           isDigital: !!i.is_digital,
+          // downloadUrl is only meaningful for a PAID order; the actual file
+          // is served by /api/paystack-download which checks the order status.
           downloadUrl: i.download_url || "",
           preOrder: !!i.pre_order,
         };
@@ -359,22 +366,17 @@
     }
   }
 
-  async function saveOrder(order) {
-    if (!state.user || !state.session) return { ok: false, skipped: true };
-    try {
-      await rest("orders", {
-        method: "POST",
-        headers: { Prefer: "return=representation" },
-        body: orderToRow(order),
-      });
-      await loadOrders();
-      return { ok: true };
-    } catch (e) {
-      return {
-        ok: false,
-        error: e.message || "Order could not be saved to your account.",
-      };
-    }
+  // Orders are now written by the SERVER (Netlify Function with the service
+  // role) during the Paystack flow; the browser can no longer insert orders.
+  // Kept as a no-op so older callers don't break.
+  async function saveOrder() {
+    return { ok: false, skipped: true, serverSide: true };
+  }
+
+  // The current Supabase access token (used to attach a Paystack order to the
+  // signed-in user). Null when signed out.
+  function getAccessToken() {
+    return state.session && state.session.access_token ? state.session.access_token : null;
   }
 
   // --- Assurance level (aal1 = password/passkey only, aal2 = second factor done) --
@@ -1188,6 +1190,7 @@
     getOrders: getOrders,
     loadOrders: loadOrders,
     saveOrder: saveOrder,
+    getAccessToken: getAccessToken,
     getAuthState: getAuthState,
     loadPasskeys: loadPasskeys,
     getProfileError: function () {
