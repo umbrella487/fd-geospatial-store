@@ -43,7 +43,13 @@
     if (!product || !product.id) return false;
     // Items without a price are quote-only and cannot be bought through checkout.
     if (product.price === null || product.price === undefined || isNaN(Number(product.price))) return false;
+    // Archived / out-of-stock items are not purchasable.
+    if (window.StoreStatus) {
+      var st = window.StoreStatus.of(product);
+      if (st === "archived" || st === "out_of_stock") return false;
+    }
     var isDigital = !!product.isDigital;
+    var preOrder = !!product.preOrder;
     var maxQty = isDigital ? 1 : Math.max(1, Number(product.stock_qty || 99));
     var addQty = isDigital ? 1 : Math.max(1, Number(qty || 1));
 
@@ -56,6 +62,7 @@
       existing.originalPrice = product.originalPrice || null;
       existing.stock_qty = maxQty;
       existing.iconImage = product.iconImage || existing.iconImage || null;
+      existing.preOrder = existing.preOrder || preOrder;
     } else {
       items.push({
         id: product.id,
@@ -71,6 +78,7 @@
         isDigital: isDigital,
         downloadUrl: product.downloadUrl || "",
         stock_qty: maxQty,
+        preOrder: preOrder,
         qty: isDigital ? 1 : Math.min(maxQty, addQty),
       });
     }

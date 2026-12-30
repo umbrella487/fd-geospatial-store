@@ -33,7 +33,9 @@ if (window.SUPABASE_CONFIG.maintenance === true) {
   }
 }
 
-const CATALOG_CACHE_KEY = "catalog_cache_v3";
+// v4: fetch includes archived products (for direct links) and the new
+// status labels (free / premium / pre_order).
+const CATALOG_CACHE_KEY = "catalog_cache_v4";
 
 // Normalise Supabase rows (snake_case columns) into the single shape the UI
 // expects. camelCase keys are still accepted so either column style works.
@@ -67,6 +69,11 @@ function normalizeProduct(r) {
     downloadUrl: r.download_url || (r.action && r.action.url) || "",
     currency: r.currency || "GHS",
     summary: r.summary,
+    // Status values: software -> free | premium | archived ;
+    // equipment -> in_stock | pre_order | out_of_stock | archived.
+    // Must stay raw in the session cache: the cache key is bumped when the
+    // rule changes so stale cached rows (e.g. old 'in_stock' software) do not
+    // outlive a deploy.
     status: r.status || "in_stock",
     stock_qty: r.stock_qty ?? 1,
     tag: r.tag,
@@ -227,8 +234,10 @@ async function fetchFromSupabase(cfg) {
   const timer = setTimeout(() => controller.abort(), cfg.timeoutMs || 8000);
   try {
     const signal = controller.signal;
-    const core =
-      "products?select=*&or=(status.is.null,status.neq.archived)&order=name.asc";
+    // Fetch every status, including 'archived': archived products are hidden
+    // from listings/search/filters on the client, but a direct link must still
+    // resolve to the "Discontinued" page (and old orders still reference them).
+    const core = "products?select=*&order=name.asc";
     const [products, pages, specs, highlights, screenshots, ratings, reviews, info] =
       await Promise.all([
         fetchTable(cfg, core, signal),
@@ -284,3 +293,66 @@ window.loadCatalog = async function (opts) {
     throw err;
   }
 };
+// ---------------------------------------------------------------------------
+// Product availability / status rules — the single source of truth for the
+// badge and the button a product shows. Status drives everything:
+//
+//   Software (isDigital):
+//     free        -> "Free" badge, Download button
+//     premium     -> "Premium" badge, GH₵ price, Buy button
+//     archived    -> hidden in catalogue, "Discontinued" page, no buy/download
+//   Equipment (!isDigital):
+//     in_stock    -> "In Stock" badge, Add to Cart
+//     pre_order   -> "Pre-Order" badge, Pre-Order button (marked pre-order in cart)
+//     out_of_stock-> "Out of Stock" badge, button disabled
+//     archived    -> hidden in catalogue, "Discontinued" page, no buy/download
+//
+// `status` is the stored value; older rows that still say 'in_stock' for a
+// software item are treated as premium when priced and free when price is 0.
+// ---------------------------------------------------------------------------
+window.StoreStatus = (function () {
+  function isArchived(item) {
+    return !!item && item.status === "archived";
+  }
+
+  // Resolve the effective label for an item: free|premium|in_stock|pre_order|out_of_stock|archived
+  function of(item) {
+    if (!item) return "in_stock";
+    var s = item.status;
+    if (s === "archived" || s === "pre_order" || s === "out_of_stock") return s;
+    if (item.isDigital) {
+      if (s === "free" || s === "premium") return s;
+      // Not yet re-labelled: price 0 -> free, priced -> premium.
+      var p = item.price;
+      if (p === null || p === undefined || isNaN(Number(p)) || Number(p) <= 0) return "free";
+      return "premium";
+    }
+    return "in_stock";
+  }
+
+  var LABELS = {
+    free: "Free",
+    premium: "Premium",
+    in_stock: "In Stock",
+    pre_order: "Pre-Order",
+    out_of_stock: "Out of Stock",
+    archived: "Discontinued",
+  };
+
+  function label(item) {
+    return LABELS[of(item)] || "";
+  }
+
+  // Can the item be added to the cart (Buy / Add to Cart / Pre-Order)?
+  function isPurchasable(item) {
+    var s = of(item);
+    return s === "premium" || s === "in_stock" || s === "pre_order";
+  }
+
+  // Can the item be downloaded directly (free software)?
+  function isDownloadable(item) {
+    return of(item) === "free";
+  }
+
+  return { of: of, label: label, isArchived: isArchived, isPurchasable: isPurchasable, isDownloadable: isDownloadable };
+})();

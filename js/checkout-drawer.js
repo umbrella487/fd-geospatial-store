@@ -240,7 +240,7 @@
         method: state.paymentMethod,
         hasPhysical: summary.hasPhysical,
         items: summary.items.map(function (i) {
-          return { name: i.name, qty: i.qty, isDigital: i.isDigital, downloadUrl: i.downloadUrl || "" };
+          return { name: i.name, qty: i.qty, isDigital: i.isDigital, downloadUrl: i.downloadUrl || "", preOrder: !!i.preOrder };
         }),
       };
       if (window.StoreNotify) window.StoreNotify.saveOrder(order);
@@ -273,7 +273,10 @@
         : { sent: false, reason: "no-provider" };
 
       var message = "Payment confirmed (" + orderRef + ").";
-      if (digitalItems.length) {
+      var hasPreOrder = order.items.some(function (i) { return i.preOrder; });
+      if (hasPreOrder) {
+        message += " Your pre-order is recorded \u2014 we will contact you on " + email + " when the item is ready to dispatch.";
+      } else if (digitalItems.length) {
         message += delivery.sent
           ? " Download link sent to " + email + "."
           : " Your download is available below.";
@@ -373,6 +376,7 @@
                 '<div class="cart-title">' + esc(item.name) + '</div>' +
                 '<div class="cart-type">' + (item.isDigital ? "Digital Solution" : "Physical Equipment") + ' &bull; Unit: ' + esc(fmt(item.price)) +
                   (item.originalPrice ? ' <del>' + esc(fmt(item.originalPrice)) + '</del>' : '') +
+                  (item.preOrder ? ' <span class="preorder-tag">Pre-Order</span>' : '') +
                 '</div>' +
                 '<div class="cart-actions">' +
                   (item.isDigital

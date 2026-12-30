@@ -592,6 +592,7 @@
                   "<li>" + esc(i.name) +
                   (i.qty ? ' <span class="order-qty">&times;' + esc(i.qty) + "</span>" : "") +
                   (i.isDigital ? ' <span class="order-tag">Digital</span>' : "") +
+                  (i.preOrder ? ' <span class="order-tag order-tag-preorder">Pre-Order</span>' : "") +
                   (i.downloadUrl ? ' &mdash; <a href="' + esc(i.downloadUrl) + '" target="_blank" rel="noopener">Download</a>' : "") +
                   "</li>"
                 );

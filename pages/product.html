@@ -84,7 +84,8 @@
         const curr = it.currency || "GHS";
         const hasPrice = it.price !== null && it.price !== undefined && !isNaN(Number(it.price));
         const price = hasPrice ? Number(it.price) : null;
-        if (hasPrice && price === 0 && it.isDigital) return '<span class="badge-price badge-free">Free</span>';
+        const st = window.StoreStatus ? window.StoreStatus.of(it) : it.status;
+        if (st === "free") return "";
         if (!hasPrice) {
           // No price in the catalog: the item is quote-only. Don't print the
           // "Request Quote" label where the price normally goes.
@@ -174,25 +175,38 @@
       function render(item) {
         document.title = item.name + " — FD Geospatial Store";
 
+        const S = window.StoreStatus;
+        const status = S ? S.of(item) : (item.status || "in_stock");
+        const isArchived = status === "archived";
         const isDigital = !!item.isDigital;
-        const isFree = isDigital && item.price !== null && Number(item.price) === 0;
+        const isFree = status === "free";
+        const isPremium = status === "premium";
         const hasPrice = item.price !== null && item.price !== undefined && !isNaN(Number(item.price));
-        const isQuoteOnly = !isFree && !hasPrice;
+        const isQuoteOnly = !isFree && !hasPrice && status !== "out_of_stock" && !isArchived;
         const isDownload = item.action && item.action.type === "download";
-        const isOutOfStock = !isDigital && (item.status === "out_of_stock" || item.stock_qty === 0);
-        const isLowStock = !isDigital && !isOutOfStock && item.status === "low_stock";
+        const isOutOfStock = status === "out_of_stock";
+        const isPreOrder = status === "pre_order";
         const maxQty = isDigital ? 1 : Math.max(1, Number(item.stock_qty || 99));
 
-        const statusBadge = isDownload ? "" : isOutOfStock
-          ? '<span class="badge-price" style="background:#fee2e2;color:#b91c1c;margin-left:6px;">Out of Stock</span>'
-          : isLowStock
-            ? '<span class="badge-price" style="background:#fef3c7;color:#b45309;margin-left:6px;">Low Stock</span>'
-            : '<span class="badge-price" style="background:#dcfce7;color:#15803d;margin-left:6px;">In Stock</span>';
+        // One badge per status: Free / Premium / In Stock / Pre-Order / Out of
+        // Stock / Discontinued. Nothing for a legacy download-only row.
+        const badgeClass = {
+          free: "badge-free",
+          premium: "badge-premium",
+          in_stock: "badge-instock",
+          pre_order: "badge-preorder",
+          out_of_stock: "badge-out",
+          archived: "badge-out",
+        }[status];
+        const badgeLabel = S ? S.label(item) : status;
+        const statusBadge = badgeClass && badgeLabel
+          ? `<span class="badge-price ${badgeClass}" style="margin-left:6px;">${esc(badgeLabel)}</span>`
+          : "";
 
-        const backPage = safeUrl(item.backPage || (isFree ? "geospatial-solutions.html" : "equipment.html"));
-        const backLabel = item.backLabel || (isFree ? "Solutions" : "Equipment");
+        const backPage = safeUrl(item.backPage || (isDigital ? "geospatial-solutions.html" : "equipment.html"));
+        const backLabel = item.backLabel || (isDigital ? "Solutions" : "Equipment");
 
-        const qtyControlHtml = (!isFree && !isQuoteOnly && !isDigital && !isOutOfStock)
+        const qtyControlHtml = (!isFree && !isPremium && !isQuoteOnly && !isDigital && !isOutOfStock && !isArchived)
           ? `<div class="product-qty-row">
                <label>Quantity:</label>
                <div class="qty-stepper">
@@ -205,13 +219,23 @@
           : "";
 
         let actionButtonsHtml = "";
-        if (isFree) {
+        if (isArchived) {
+          actionButtonsHtml = "";
+        } else if (isFree) {
           const dlUrl = safeUrl((item.action && item.action.url) || item.downloadUrl || "#");
           actionButtonsHtml = `<a href="${esc(dlUrl)}" class="btn btn-primary">${esc((item.action && item.action.label) || "Download")}</a>`;
         } else if (isQuoteOnly) {
           actionButtonsHtml = `<a href="contact.html?item=${encodeURIComponent(item.name)}" class="btn btn-primary">Request a Quote</a>`;
         } else if (isOutOfStock) {
           actionButtonsHtml = `<button type="button" class="btn btn-primary" disabled style="background:#9ca3af;cursor:not-allowed;">Out of Stock</button>`;
+        } else if (isPreOrder) {
+          actionButtonsHtml = `
+            <button type="button" id="preOrderBtn" class="btn btn-primary">Pre-Order</button>
+            <button type="button" id="addToCartBtn" class="btn btn-secondary">Add to Cart</button>`;
+        } else if (isPremium) {
+          actionButtonsHtml = `
+            <button type="button" id="buyNowBtn" class="btn btn-primary">Buy</button>
+            <button type="button" id="addToCartBtn" class="btn btn-secondary">Add to Cart</button>`;
         } else {
           actionButtonsHtml = `
             <button type="button" id="buyNowBtn" class="btn btn-primary">Buy Now</button>
@@ -308,8 +332,9 @@
               <div class="detail-meta">
                 <h1>${esc(item.name)}</h1>
                 <p style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <span>${esc(item.tag)}</span> &bull; ${formatPrice(item)}${statusBadge}
+                  <span>${esc(item.tag)}</span>${isArchived || isFree ? "" : ` &bull; ${formatPrice(item)}`}${statusBadge}
                 </p>
+                ${isArchived ? '<p style="color:var(--text-secondary);margin:0 0 12px;">This product has been discontinued and is no longer available to buy or download. Old orders for it remain valid.</p>' : ""}
                 ${qtyControlHtml}
                 <div style="display:flex;gap:12px;flex-wrap:wrap;">
                   ${actionButtonsHtml}
@@ -347,6 +372,14 @@
           });
         }
 
+        const preOrderBtn = document.getElementById("preOrderBtn");
+        if (preOrderBtn) {
+          preOrderBtn.addEventListener("click", () => {
+            if (window.StoreCart) window.StoreCart.addItem(Object.assign({}, item, { preOrder: true }), selectedQty);
+            if (window.CheckoutDrawer) window.CheckoutDrawer.open();
+          });
+        }
+
         const buyNowBtn = document.getElementById("buyNowBtn");
         if (buyNowBtn) {
           buyNowBtn.addEventListener("click", () => {
@@ -358,9 +391,10 @@
         const addToCartBtn = document.getElementById("addToCartBtn");
         if (addToCartBtn) {
           addToCartBtn.addEventListener("click", () => {
-            if (window.StoreCart) window.StoreCart.addItem(item, selectedQty);
+            const addItem = isPreOrder ? Object.assign({}, item, { preOrder: true }) : item;
+            if (window.StoreCart) window.StoreCart.addItem(addItem, selectedQty);
             addToCartBtn.textContent = "Added!";
-            setTimeout(() => { addToCartBtn.textContent = "Add to Cart"; }, 1200);
+            setTimeout(() => { addToCartBtn.textContent = isPreOrder ? "Add to Cart" : "Add to Cart"; }, 1200);
           });
         }
 

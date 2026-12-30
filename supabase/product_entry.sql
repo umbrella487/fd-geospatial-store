@@ -3,6 +3,9 @@
 --   next free number, e.g. FD-0016). Never use the product name as the id.
 --   Equipment product: category 'equipment' (or 'handheld-gps' / 'drones'),
 --   page back_page 'equipment.html', back_label 'Equipment'.
+--   status values:
+--     software:  'free' | 'premium' | 'archived'
+--     equipment: 'in_stock' | 'pre_order' | 'out_of_stock' | 'archived'
 insert into public.products (id, name, category, price, label, summary, status, stock_qty, tag, icon, icon_image)
 values ('FD-0016', 'My New Equipment', 'equipment', null, 'Request Quote',
         'One-sentence description shown on the card and detail page.',
@@ -12,9 +15,9 @@ insert into public.product_pages (product_id, banner, back_page, back_label, act
 values ('FD-0016', 'banner-blue', 'equipment.html', 'Equipment',
         'quote', 'Request Quote', 'contact.html?item=My%20New%20Equipment');
 
--- Digital solution example:
+-- Digital solution example (free: download link; premium: use a price and status 'premium'):
 -- insert into public.products (id, name, category, price, label, summary, status, stock_qty, tag, icon, icon_image)
--- values ('FD-0017', 'My New Tool', 'gis-tools', 0, 'Free', 'One-sentence description.', 'in_stock', 999, 'GIS Utility', 'MNT', 'imgs/product-images/MyNewTool/icon.png');
+-- values ('FD-0017', 'My New Tool', 'gis-tools', 0, 'Free', 'One-sentence description.', 'free', 999, 'GIS Utility', 'MNT', 'imgs/product-images/MyNewTool/icon.png');
 -- insert into public.product_pages (product_id, banner, back_page, back_label, action_type, action_label, action_url)
 -- values ('FD-0017', 'banner-teal', 'geospatial-solutions.html', 'Solutions', 'download', 'Download (Free)', 'https://github.com/.../archive/refs/heads/main.zip');
 

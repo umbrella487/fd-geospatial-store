@@ -7,7 +7,7 @@ A clean, modular web storefront for geospatial software tools, survey equipment,
 - **Live Supabase Catalog** — Fetches product details from the split catalog tables (`products`, `product_pages`, `product_specs`, `product_highlights`, `product_screenshots`, `product_ratings`, `product_reviews`, `product_info`) via REST API. There is no static fallback: if the catalog can't be loaded, each page shows an error message with a retry button.
 - **Short-lived Cache** — The last good response is kept in `sessionStorage` for a few minutes to avoid re-fetching on every page view (configurable via `cacheMinutes`).
 - **Maintenance Mode** — Set `maintenance: true` in `js/supabase-config.js` to redirect every page to `maintenance.html`.
-- **Inventory & Availability Badges** — Supports `in_stock`, `low_stock`, `out_of_stock`, and `archived` states with automatic **In Stock**, **Low Stock**, and **Out of Stock** badges and disabled checkout/quote buttons when unavailable.
+- **Inventory & Availability Badges** — Status-driven labels and buttons. Software: `free` (**Free** + Download), `premium` (**Premium** + price + Buy), `archived`. Equipment: `in_stock` (**In Stock** + Add to Cart), `pre_order` (**Pre-Order**, marked pre-order in the cart), `out_of_stock` (**Out of Stock**, button disabled), `archived`. Archived items are hidden from the catalogue, search and filters; a direct link shows **Discontinued** with no buy/download button, while old orders keep working.
 - **Filter & Search** — Category filter pills and live client-side search across product cards.
 - **Rich Product Detail Pages** — Dynamic `pages/product.html?id=...` pages with specifications, highlights, screenshot lightbox preview, ratings, and additional info.
 - **Direct Free Downloads** — Open-source geospatial Python tools link directly to downloadable GitHub ZIP archives.
@@ -43,6 +43,7 @@ A clean, modular web storefront for geospatial software tools, survey equipment,
     ├── schema_and_seed.sql       # Catalog schema, RLS policies & seed
     ├── auth_accounts.sql         # Customer accounts: profiles + orders tables, RLS & grants
     ├── fix_profile_grants.sql    # One-off patch: grants if the account tables lack them
+    ├── status_labels_update.sql  # Migration: free/premium/pre_order status values
     ├── product_entry.sql         # Template for adding a product
     └── functions/send-receipt/   # Optional receipt email Edge Function
 ```

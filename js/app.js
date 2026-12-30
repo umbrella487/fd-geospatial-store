@@ -67,8 +67,8 @@
     var hasPrice = item.price !== null && item.price !== undefined && !isNaN(Number(item.price));
     var price = hasPrice ? Number(item.price) : null;
 
-    if (hasPrice && price === 0 && item.isDigital) {
-      return '<span class="badge-price badge-free">Free</span>';
+    if (window.StoreStatus && window.StoreStatus.of(item) === "free") {
+      return "";
     }
     if (!hasPrice) {
       return '<span class="price-current" style="color:#6b7280;">Price on request</span>';
@@ -88,19 +88,41 @@
     return '<strong class="price-current">' + escapeHtml(sale) + "</strong>";
   }
 
+  // Status badge shown on a card (Free / Premium / In Stock / Pre-Order /
+  // Out of Stock). Archived items never reach the catalogue grid.
+  function statusBadgeHtml(item) {
+    var s = window.StoreStatus ? window.StoreStatus.of(item) : item.status;
+    if (s === "free") return '<span class="badge-price badge-free">Free</span>';
+    if (s === "premium") return '<span class="badge-price badge-premium">Premium</span>';
+    if (s === "pre_order") return '<span class="badge-price badge-preorder">Pre-Order</span>';
+    if (s === "out_of_stock") return '<span class="badge-price badge-out">Out of Stock</span>';
+    return '<span class="badge-price badge-instock">In Stock</span>';
+  }
+
   function cardHtml(item, hrefPrefix, pills) {
-    var isFree = item.isDigital && item.price !== null && Number(item.price) === 0;
+    var status = window.StoreStatus ? window.StoreStatus.of(item) : item.status;
+    var isFree = status === "free";
     var hasPrice = item.price !== null && item.price !== undefined && !isNaN(Number(item.price));
-    var isQuoteOnly = !isFree && !hasPrice;
-    var isOutOfStock = !item.isDigital && (item.status === "out_of_stock" || item.stock_qty === 0);
+    var isQuoteOnly = !isFree && !hasPrice && status !== "out_of_stock";
     var href = hrefPrefix + "product.html?id=" + encodeURIComponent(item.id);
-    // Free tools and quote-only items aren't directly purchasable: link to the
-    // detail page; priced items get an inline Add to Cart.
-    var actionBtn = (isFree || isQuoteOnly)
-      ? '<a class="btn btn-secondary" style="padding:5px 10px;font-size:12px;" href="' + escapeHtml(href) + '">View</a>'
-      : isOutOfStock
-        ? '<span class="badge-price" style="background:#fee2e2;color:#b91c1c;">Out of Stock</span>'
-        : '<button type="button" class="btn btn-primary card-add-btn" data-add-id="' + escapeHtml(item.id) + '" style="padding:5px 10px;font-size:12px;">Add to Cart</button>';
+    // The card action follows the status: free -> View (download on the detail
+    // page), premium -> Buy, in_stock -> Add to Cart, pre_order -> Pre-Order,
+    // out_of_stock -> disabled label.
+    var actionBtn;
+    if (isFree) {
+      var dl = item.downloadUrl || (item.action && item.action.url) || href;
+      actionBtn = '<a class="btn btn-primary" style="padding:5px 10px;font-size:12px;" href="' + escapeHtml(dl) + '" target="_blank" rel="noopener">Download</a>';
+    } else if (isQuoteOnly) {
+      actionBtn = '<a class="btn btn-secondary" style="padding:5px 10px;font-size:12px;" href="' + escapeHtml(href) + '">View</a>';
+    } else if (status === "out_of_stock") {
+      actionBtn = '<span class="badge-price badge-out">Out of Stock</span>';
+    } else if (status === "pre_order") {
+      actionBtn = '<button type="button" class="btn btn-primary card-add-btn" data-add-id="' + escapeHtml(item.id) + '" data-add-mode="preorder" style="padding:5px 10px;font-size:12px;">Pre-Order</button>';
+    } else if (status === "premium") {
+      actionBtn = '<button type="button" class="btn btn-primary card-add-btn" data-add-id="' + escapeHtml(item.id) + '" data-add-mode="buy" style="padding:5px 10px;font-size:12px;">Buy</button>';
+    } else {
+      actionBtn = '<button type="button" class="btn btn-primary card-add-btn" data-add-id="' + escapeHtml(item.id) + '" data-add-mode="cart" style="padding:5px 10px;font-size:12px;">Add to Cart</button>';
+    }
 
     return (
       '<article class="product-card" data-category="' +
@@ -129,7 +151,10 @@
       escapeHtml(item.summary) +
       "</p>" +
       '<div class="card-footer" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
-      formatPriceHtml(item) +
+      '<div class="card-pricing">' +
+      statusBadgeHtml(item) +
+      (status === "free" ? "" : formatPriceHtml(item)) +
+      "</div>" +
       actionBtn +
       "</div>" +
       "</div>" +
@@ -148,6 +173,7 @@
         e.stopPropagation();
         var item = catalogById[addBtn.getAttribute("data-add-id")];
         if (item && window.StoreCart) {
+          if (addBtn.getAttribute("data-add-mode") === "preorder") item = Object.assign({}, item, { preOrder: true });
           var added = window.StoreCart.addItem(item, 1);
           if (added !== false && window.CheckoutDrawer) window.CheckoutDrawer.open();
         }
@@ -204,7 +230,9 @@
     var holder = document.getElementById("comparisonTable");
     if (!sec || !holder) return;
     var cat = sec.getAttribute("data-category");
-    var list = items.filter(function (i) { return i.category === cat; });
+    var list = items.filter(function (i) {
+      return i.category === cat && !(window.StoreStatus && window.StoreStatus.isArchived(i));
+    });
     if (list.length < 2) { hideComparison(); return; }
 
     var keys = [];
@@ -242,9 +270,11 @@
   }
 
   function updateStats(items) {
+    // Archived items are hidden from the catalogue, so they don't count.
+    var visible = items.filter(function (i) { return !(window.StoreStatus && window.StoreStatus.isArchived(i)); });
     var counts = {
-      hardware: items.filter(function (i) { return !i.isDigital; }).length,
-      free: items.filter(function (i) { return i.isDigital && i.price !== null && Number(i.price) === 0; }).length,
+      hardware: visible.filter(function (i) { return !i.isDigital; }).length,
+      free: visible.filter(function (i) { return window.StoreStatus && window.StoreStatus.of(i) === "free"; }).length,
     };
     document.querySelectorAll("[data-stat]").forEach(function (el) {
       var key = el.getAttribute("data-stat");
@@ -413,7 +443,12 @@
           (items || []).forEach(function (i) { catalogById[i.id] = i; });
           updateStats(items || []);
           renderComparison(items || []);
-          var scoped = (items || []).filter(function (item) {
+          // Archived products are hidden from the catalogue, search and filters
+          // (a direct link to product.html?id=... still shows "Discontinued").
+          var visible = (items || []).filter(function (item) {
+            return !(window.StoreStatus && window.StoreStatus.isArchived(item));
+          });
+          var scoped = visible.filter(function (item) {
             if (scope === "digital") return item.isDigital;
             if (scope === "hardware") return !item.isDigital;
             return true;

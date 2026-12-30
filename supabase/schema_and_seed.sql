@@ -1,4 +1,4 @@
--- ============================================================================
+- ============================================================================
 -- FD Geospatial Store — Supabase catalog schema + seed (FRESH START)
 -- ----------------------------------------------------------------------------
 -- Run this whole file once in the Supabase SQL editor. It drops and recreates
@@ -14,8 +14,9 @@
 --
 -- Product ids are FD-0001 .. FD-0015 (sequence, not product names).
 -- status is kept in sync with stock_qty by a trigger: stock_qty <= 0 forces
--- out_of_stock, restocking out_of_stock flips back to in_stock. 'archived' and
--- 'low_stock' are left alone.
+-- out_of_stock, restocking out_of_stock flips back to in_stock. 'archived',
+-- 'pre_order' (equipment) and 'free' / 'premium' (software) are manual states
+-- and are left alone.
 -- Naming (2026-12): the survey-hardware page was renamed Instruments ->
 -- Equipment. Hardware products use category 'equipment' (was 'instruments')
 -- and back_page 'equipment.html' / back_label 'Equipment'.
@@ -36,7 +37,15 @@ drop table if exists
 drop type if exists public.product_status cascade;
 
 -- --- Types -----------------------------------------------------------------
-create type public.product_status as enum ('in_stock', 'low_stock', 'out_of_stock', 'archived');
+-- Status drives the badge and the button shown for a product:
+--   Software (is_digital):   free      -> "Free" badge + Download
+--                            premium   -> "Premium" badge + price + Buy
+--                            archived  -> hidden in catalogue, "Discontinued" page
+--   Equipment (!is_digital): in_stock  -> "In Stock" + Add to Cart
+--                            pre_order -> "Pre-Order" + Pre-Order (marked in cart)
+--                            out_of_stock -> "Out of Stock", button disabled
+--                            archived  -> hidden in catalogue, "Discontinued" page
+create type public.product_status as enum ('free', 'premium', 'in_stock', 'pre_order', 'out_of_stock', 'archived');
 
 -- --- Tables ----------------------------------------------------------------
 create table public.products (
@@ -133,15 +142,16 @@ create trigger products_touch_updated_at
   for each row execute function public.touch_updated_at();
 
 -- --- stock_qty -> status sync ----------------------------------------------
--- Keeps product_status honest: stock_qty <= 0 always means out_of_stock, and
--- restocking flips out_of_stock back to in_stock. 'archived' is a manual state
--- and is never overridden; 'low_stock' is left alone when stock is positive.
+-- Keeps equipment status honest: stock_qty <= 0 means out_of_stock, and
+-- restocking flips out_of_stock back to in_stock. 'pre_order' and 'archived'
+-- are manual states and are never overridden; software statuses (free,
+-- premium) are managed by the catalogue, not by stock.
 create or replace function public.sync_product_status()
 returns trigger
 language plpgsql
 as $$
 begin
-  if new.status = 'archived' then
+  if new.status in ('archived', 'pre_order', 'free', 'premium') then
     return new;
   end if;
 
@@ -199,11 +209,11 @@ begin;
 --   categories: gis-tools | coordinates | algorithms (Solutions)
 --               equipment | handheld-gps | drones      (Equipment)
 insert into public.products (id, name, category, price, label, summary, status, stock_qty, tag, icon, icon_image, updated_at) values
-  ('FD-0001', 'vectordataalgorithm', 'algorithms', 0.00, 'Free', 'Vector data algorithm repository focused on structured vector processing and computational geometry logic.', 'in_stock', 999, 'Algorithms', 'V', null, '2026-12-24T23:58:33.375137+00:00'),
-  ('FD-0002', 'Coordinate-Converter', 'coordinates', 1000.00, 'Free', 'Lightweight coordinate converter for quick, accurate switching between common geographic and projected formats.', 'in_stock', 999, 'Survey Utility', 'CC', null, '2026-12-26T00:39:15.714921+00:00'),
-  ('FD-0003', 'GeoCoordTrans', 'coordinates', 1800.00, 'Free', 'Geodetic coordinate transformation utility for converting spatial coordinates between reference systems.', 'in_stock', 999, 'Geodesy / Transform', 'GC', 'imgs/product-images/GeoCoordTrans/icon.png', '2026-12-26T00:39:40.319755+00:00'),
-  ('FD-0004', 'GPX-To-Features-Polygons-', 'gis-tools', 1000.00, 'Free', 'Converts GPX track and waypoint files into structured polygon feature datasets for mapping and boundary analysis.', 'in_stock', 999, 'GIS Utility', 'GPX', null, '2026-12-26T00:39:46.755262+00:00'),
-  ('FD-0005', 'myPythonToolbox', 'gis-tools', 1500.00, 'Free', 'Custom Python geoprocessing toolbox designed for automating GIS and geospatial workflows.', 'in_stock', 999, 'Python Toolbox', 'PT', null, '2026-12-26T00:40:11.025371+00:00'),
+  ('FD-0001', 'vectordataalgorithm', 'algorithms', 0.00, 'Free', 'Vector data algorithm repository focused on structured vector processing and computational geometry logic.', 'free', 999, 'Algorithms', 'V', null, '2026-12-24T23:58:33.375137+00:00'),
+  ('FD-0002', 'Coordinate-Converter', 'coordinates', 1000.00, 'Free', 'Lightweight coordinate converter for quick, accurate switching between common geographic and projected formats.', 'premium', 999, 'Survey Utility', 'CC', null, '2026-12-26T00:39:15.714921+00:00'),
+  ('FD-0003', 'GeoCoordTrans', 'coordinates', 1800.00, 'Free', 'Geodetic coordinate transformation utility for converting spatial coordinates between reference systems.', 'premium', 999, 'Geodesy / Transform', 'GC', 'imgs/product-images/GeoCoordTrans/icon.png', '2026-12-26T00:39:40.319755+00:00'),
+  ('FD-0004', 'GPX-To-Features-Polygons-', 'gis-tools', 1000.00, 'Free', 'Converts GPX track and waypoint files into structured polygon feature datasets for mapping and boundary analysis.', 'premium', 999, 'GIS Utility', 'GPX', null, '2026-12-26T00:39:46.755262+00:00'),
+  ('FD-0005', 'myPythonToolbox', 'gis-tools', 1500.00, 'Free', 'Custom Python geoprocessing toolbox designed for automating GIS and geospatial workflows.', 'premium', 999, 'Python Toolbox', 'PT', null, '2026-12-26T00:40:11.025371+00:00'),
   ('FD-0006', 'Leica Viva TS15 Total Station', 'equipment', 17000.00, 'Request Quote', 'Robotic total station engineered for high-precision boundary demarcation, topographic surveys, and construction layout.', 'in_stock', 5, 'Total Station', 'TS15', null, '2026-12-26T00:40:07.02939+00:00'),
   ('FD-0007', 'Leica Viva GS15 GNSS Receiver', 'equipment', 18500.00, 'Request Quote', 'Multi-frequency smart GNSS antenna for RTK surveying, geodetic control networks, and rapid field coordinate capture.', 'in_stock', 5, 'GNSS Receiver', 'GS15', null, '2026-12-26T00:40:03.588398+00:00'),
   ('FD-0008', 'Survey Tripods', 'equipment', 2500.00, 'Request Quote', 'Heavy-duty aluminium and fiberglass tripods with wide-base legs and 5/8" x 11 mounting threads for total stations and GNSS receivers.', 'in_stock', 12, 'Field Accessories', 'TRP', null, '2026-12-24T23:58:33.375137+00:00'),

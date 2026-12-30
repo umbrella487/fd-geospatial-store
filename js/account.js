@@ -290,6 +290,7 @@
           qty: i.qty || 1,
           is_digital: !!i.isDigital,
           download_url: i.downloadUrl || "",
+          pre_order: !!i.preOrder,
         };
       }),
       total: Number(order.total || 0),
@@ -315,6 +316,7 @@
           qty: i.qty,
           isDigital: !!i.is_digital,
           downloadUrl: i.download_url || "",
+          preOrder: !!i.pre_order,
         };
       }),
     };
