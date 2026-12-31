@@ -88,17 +88,31 @@ export async function handler(event) {
   }
 
   // --- Read the products from Supabase (never trust client prices) ----------
+  // Real columns on public.products: id,name,category,price,label,summary,
+  // status,stock_qty,tag,icon,icon_image,updated_at.
+  // Software vs equipment is not a products column: a digital product has
+  // product_pages.action_type = 'download'. Fetch that too.
   const ids = [...wanted.keys()];
   const inList = ids.map((id) => `"${id.replace(/"/g, '\\"')}"`).join(",");
   let products;
+  let pages;
   try {
-    products = await sb(
-      `products?select=id,name,price,currency,status,stock_qty,fulfillment_type,is_digital,isDigital&id=in.(${inList})`,
-    );
+    const [p, pg] = await Promise.all([
+      sb(`products?select=id,name,price,status,stock_qty&id=in.(${inList})`),
+      sb(`product_pages?select=product_id,action_type&product_id=in.(${inList})`),
+    ]);
+    products = p;
+    pages = pg;
   } catch (e) {
+    console.error("Supabase catalogue load failed:", e && e.status, e && e.message);
     return fail(502, "Could not load the catalogue. Please try again.");
   }
-  const byId = new Map((products || []).map((p) => [p.id, p]));
+  const pageById = new Map((pages || []).map((pg) => [pg.product_id, pg]));
+  // Attach the derived digital flag (action_type = download) to each product.
+  products = (products || []).map((p) => Object.assign({}, p, {
+    is_digital: !!(pageById.get(p.id) && pageById.get(p.id).action_type === "download"),
+  }));
+  const byId = new Map(products.map((p) => [p.id, p]));
 
   // Build the priced lines + reject anything not purchasable.
   const lines = [];
@@ -226,6 +240,7 @@ export async function handler(event) {
       headers: { Prefer: "return=representation" },
     });
   } catch (e) {
+    console.error("Order insert failed:", e && e.status, e && e.message, JSON.stringify(e && e.data));
     return fail(502, "Could not create the order. Please try again.");
   }
 

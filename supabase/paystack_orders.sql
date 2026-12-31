@@ -180,4 +180,14 @@ revoke all on function public.fail_order_payment(text, jsonb) from public, anon,
 grant execute on function public.finalize_order_payment(text, text, jsonb) to service_role;
 grant execute on function public.fail_order_payment(text, jsonb) to service_role;
 
+-- --- 7. table grants for service_role --------------------------------------
+-- A secret key resolves to the service_role Postgres role: it bypasses RLS but
+-- STILL needs table GRANTs (otherwise: "permission denied for table orders").
+grant usage on schema public to service_role;
+grant select, insert, update on public.orders to service_role;
+grant select, insert, delete on public.paystack_events to service_role;
+grant select on public.product_downloads to service_role;
+grant select on public.products to service_role;
+grant select on public.product_pages to service_role;
+
 commit;
