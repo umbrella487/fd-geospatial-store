@@ -22,12 +22,15 @@ const SUPABASE_URL = () => env("SUPABASE_URL").replace(/\/+$/, "");
 const SERVICE_KEY = () => env("SUPABASE_SERVICE_ROLE_KEY");
 
 // --- Supabase REST with the service role (bypasses RLS) --------------------
+// The new secret keys (sb_secret_...) are NOT JWTs: Supabase docs say to send
+// them on the `apikey` header only — anything that tries to verify one as a
+// JWT (e.g. Authorization: Bearer) fails with 401. Legacy service_role keys
+// (eyJ... JWTs) work on both; sending only `apikey` is right for both kinds.
 export async function sb(path, { method = "GET", body, headers = {} } = {}) {
   const res = await fetch(`${SUPABASE_URL()}/rest/v1/${path}`, {
     method,
     headers: {
       apikey: SERVICE_KEY(),
-      Authorization: `Bearer ${SERVICE_KEY()}`,
       "Content-Type": "application/json",
       Accept: "application/json",
       ...headers,
