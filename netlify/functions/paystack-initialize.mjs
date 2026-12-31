@@ -240,7 +240,7 @@ export async function handler(event) {
       headers: { Prefer: "return=representation" },
     });
   } catch (e) {
-    console.error("Order insert failed:", e && e.status, e && e.message, JSON.stringify(e && e.data));
+    console.error("Order insert failed:", e && e.status, e && e.message);
     return fail(502, "Could not create the order. Please try again.");
   }
 

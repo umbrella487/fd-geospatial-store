@@ -22,15 +22,28 @@ const SUPABASE_URL = () => env("SUPABASE_URL").replace(/\/+$/, "");
 const SERVICE_KEY = () => env("SUPABASE_SERVICE_ROLE_KEY");
 
 // --- Supabase REST with the service role (bypasses RLS) --------------------
-// The new secret keys (sb_secret_...) are NOT JWTs: Supabase docs say to send
-// them on the `apikey` header only — anything that tries to verify one as a
-// JWT (e.g. Authorization: Bearer) fails with 401. Legacy service_role keys
-// (eyJ... JWTs) work on both; sending only `apikey` is right for both kinds.
+// Two key formats are supported on a Supabase project:
+//   * legacy service_role JWT (eyJ...)  -> PostgREST takes the role from
+//     Authorization: Bearer <jwt>, so the key must also be sent there.
+//   * new secret key (sb_secret_...)    -> NOT a JWT; docs say send it on the
+//     `apikey` header only (Bearer would be parsed as a JWT and rejected 401).
+// Send the key on `apikey` always, and add `Authorization: Bearer` only for a
+// JWT key.
+function serviceKeyHeaders() {
+  const key = SERVICE_KEY();
+  const headers = { apikey: key };
+  // A JWT has three dot-separated parts and starts with "ey".
+  if (/^ey[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(key)) {
+    headers.Authorization = `Bearer ${key}`;
+  }
+  return headers;
+}
+
 export async function sb(path, { method = "GET", body, headers = {} } = {}) {
   const res = await fetch(`${SUPABASE_URL()}/rest/v1/${path}`, {
     method,
     headers: {
-      apikey: SERVICE_KEY(),
+      ...serviceKeyHeaders(),
       "Content-Type": "application/json",
       Accept: "application/json",
       ...headers,
